@@ -109,7 +109,7 @@ button.pri:hover{background:#a3d160}
 .team .trow{display:flex;align-items:center;gap:8px}.team b{font-size:17px}.team p{margin:0;color:var(--mute)}
 .plist{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px}.plist li{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:8px;background:#232220}
 .plist li.now{background:#3a4a2a;font-weight:700}.plist i{width:10px;height:10px;border-radius:50%;flex:none}.plist img,.pfp{width:28px;height:28px;border-radius:50%;object-fit:cover;flex:none}.pfp{width:44px;height:44px}
-#nArrow[aria-pressed=true]{background:#d9921c;color:#111}.whot{width:100%;border-collapse:collapse;font-size:14px}.whot td{padding:4px 2px;text-align:center}.whot td:first-child{text-align:left}.whot caption{text-align:left;font-weight:700;padding-bottom:4px}
+#nArrow{min-width:8.6em}button:disabled{opacity:.45;cursor:default}#nArrow[aria-pressed=true]{background:#d9921c;color:#111}.whot{width:100%;border-collapse:collapse;font-size:14px}.whot td{padding:4px 2px;text-align:center}.whot td:first-child{text-align:left}.whot caption{text-align:left;font-weight:700;padding-bottom:4px}
 .dot{width:10px;height:10px;border-radius:50%;background:#6b6760;flex:none}.dot.on{background:#81b64c}.dot.wait{background:#e0b341}.dot.err{background:#e05a4a}
 .tlink{display:flex;gap:8px}.tlink input{flex:1;min-width:0;font:14px ui-monospace,Menlo,monospace;background:#1b1a18;color:var(--ink);border:1px solid var(--edge);border-radius:8px;padding:0 10px;min-height:44px}
 #rvRetry{margin-top:8px}#nRetry{align-self:flex-start}
@@ -217,9 +217,9 @@ button.pri:hover{background:#a3d160}
       <button id="nResign">Resign</button>
       <button id="nReview" class="pri" hidden>Game review</button>
       <button id="nArrow" aria-pressed="false">Draw arrows</button>
-      <button id="nClear" hidden>Clear arrows</button>
-      <button id="nNew">New game</button>
+      <button id="nClear" disabled>Clear arrows</button>
       <button id="nSnd" aria-pressed="true">Sound on</button>
+      <button id="nNew">New game</button>
     </div>
     <div class="rev" id="nRev" hidden>
       <div class="nav">
@@ -803,7 +803,7 @@ cv.addEventListener('pointerup',e=>{
   const sq=sqAt(e);
   if(moved&&sq>=0&&sq!==from&&G.turn==='w'&&targets.some(m=>m.to===sq))tryMove(from,sq);
 });
-cv.addEventListener('pointercancel',()=>{drag=null;ndrag=null});
+cv.addEventListener('pointercancel',()=>{drag=null;ndrag=null;if(adrag){const a=adrag;adrag=null;if(a.to!==a.from&&NG)arrowToggle(a.from,a.to)}});
 for(const ev of['pointerdown','touchend','click'])document.addEventListener(ev,()=>ac(),{capture:true,passive:true});
 cv.addEventListener('contextmenu',e=>e.preventDefault());
 const buzz=ms=>{try{navigator.vibrate&&navigator.vibrate(ms)}catch(_){}};
@@ -1225,7 +1225,7 @@ function myName(){let n='';try{n=localStorage.getItem('wormchess:name')||''}catc
 const defName=id=>id==='host'?'Player 1':id==='g1'?'Player 2':'Player 3';
 function teamPlayers(){ // host only: who is here, in turn order
   const T=TEAM,out=[{id:'host',name:myName()||defName('host'),pic:myPic()}];
-  for(const s of SLOTS){const c=T.conns[s];if(c&&c.open)out.push({id:s,name:T.names[s]||defName(s),pic:T.pics[s]||''})}
+  for(const s of SLOTS){const c=T.conns[s],g=T.gone&&T.gone[s];if((c&&c.open)||(g&&Date.now()-g<60000))out.push({id:s,name:T.names[s]||defName(s),pic:T.pics[s]||''})}
   return out;
 }
 function teamTurn(){
@@ -1271,14 +1271,14 @@ function teamKeepAlive(T,peer,again){
   peer.on('disconnected',()=>{if(TEAM!==T||peer.destroyed)return;teamSay('err','Lost the connection server. Reconnecting…');setTimeout(()=>{try{if(TEAM===T&&!peer.destroyed&&peer.disconnected)peer.reconnect()}catch(_){}},2000)});
   peer.on('close',()=>{if(TEAM===T&&T.peer===peer)setTimeout(()=>{if(TEAM===T&&T.peer===peer)again()},3000)});
 }
-const hereTxt=()=>{const n=teamPlayers().length;return n>1?`${n} players here. Turns go in the order below.`:'Send your friends the link (up to 2). Start a game whenever you like: they can join in the middle.'};
+const hereTxt=()=>{const n=teamPlayers().length;return n>1?`${n} players here. Turns go in the order below. Keep this page open: the bot runs on your device.`:'Send your friends the link (up to 2). Start a game whenever you like: they can join in the middle.'};
 
 /* host */
 async function teamHost(){
   if(TEAM)return;
   let code=null;try{code=localStorage.getItem('wormchess:room')}catch(_){}
   if(!okCode(code)){code=newCode();try{localStorage.setItem('wormchess:room',code)}catch(_){}}
-  const T=TEAM={role:'host',code,peer:null,conns:{},names:{},pics:{},st:'wait',txt:'Setting up your link…',tries:0};teamUI();nUI();
+  const T=TEAM={role:'host',code,peer:null,conns:{},names:{},pics:{},gone:{},st:'wait',txt:'Setting up your link…',tries:0};teamUI();nUI();
   let P;try{P=await loadPeer()}catch(e){teamSay('err','Could not load the connection library. Check your internet, then tap Stop and try again.');return}
   if(TEAM===T)teamOpenHost(P);
 }
@@ -1295,13 +1295,13 @@ function teamOpenHost(P){
         slot=want&&(!old(want)||d.rejoin)?want:SLOTS.find(s=>!old(s))||null;
         if(!slot){try{c.send({t:'full'})}catch(_){}setTimeout(()=>{try{c.close()}catch(_){}},500);return}
         if(T.conns[slot]&&T.conns[slot]!==c){try{T.conns[slot].close()}catch(_){}}
-        T.conns[slot]=c;T.names[slot]=cleanName(d.name)||defName(slot);T.pics[slot]=okPic(d.pic)?d.pic:'';
+        delete T.gone[slot];T.conns[slot]=c;T.names[slot]=cleanName(d.name)||defName(slot);T.pics[slot]=okPic(d.pic)?d.pic:'';
         try{c.send({t:'you',slot})}catch(_){}
         teamSay('on',hereTxt());teamSync();arrowsSend();return;
       }
       if(slot&&T.conns[slot]===c)teamHostMsg(slot,d);
     });
-    c.on('close',()=>{if(TEAM===T&&slot&&T.conns[slot]===c){delete T.conns[slot];teamSay(teamPlayers().length>1?'on':'wait',`${T.names[slot]||defName(slot)} left. They can come back with the same link.`);teamSync()}});
+    c.on('close',()=>{if(TEAM===T&&slot&&T.conns[slot]===c){delete T.conns[slot];if(!c.bye){T.gone[slot]=Date.now();setTimeout(()=>{if(TEAM===T)teamSync()},60500)}teamSay(teamPlayers().length>1?'on':'wait',`${T.names[slot]||defName(slot)} left. They can come back with the same link; their turn waits up to a minute.`);teamSync()}});
   });
   peer.on('error',e=>{
     if(TEAM!==T||T.peer!==peer)return;const ty=e&&e.type;
@@ -1314,6 +1314,7 @@ function teamOpenHost(P){
   teamKeepAlive(T,peer,()=>teamOpenHost(P));
 }
 function teamHostMsg(slot,d){
+  if(d.t==='bye'){const c=TEAM.conns[slot];if(c)c.bye=true;delete TEAM.gone[slot];return}
   if(d.t==='name'){TEAM.names[slot]=cleanName(d.name)||defName(slot);TEAM.pics[slot]=okPic(d.pic)?d.pic:'';teamSync();return}
   if(d.t==='ar'){arrowsFrom(d);return}
   if(!NG||NSET||NG.over||d.gid!==NG.id){teamSync();return}
@@ -1394,7 +1395,7 @@ function nMine(m){
   nCommit(m);
 }
 function teamStop(quiet){
-  const T=TEAM;if(!T)return;TEAM=null;
+  const T=TEAM;if(!T)return;if(T.role==='guest')teamSend({t:'bye'});TEAM=null;
   try{T.conn&&T.conn.close()}catch(_){}try{for(const c of Object.values(T.conns||{}))c.close()}catch(_){}try{T.peer&&T.peer.destroy()}catch(_){}
   if(T.role==='guest'){
     try{sessionStorage.removeItem('wormchess:slot')}catch(_){}
@@ -1658,14 +1659,14 @@ function nUI(){
     let mat=0;NG.b.forEach(p=>{if(p)mat+=(p.c===you?1:-1)*PTS[p.t]});
     $('advYou').textContent=mat>0?'+'+mat:'';$('advBot').textContent=mat<0?'+'+(-mat):'';
   }else{$('capBot').innerHTML=$('capYou').innerHTML='';$('advYou').textContent=$('advBot').textContent=''}
-  $('nSetup').hidden=!NSET||isGuest();$('nCtl').hidden=NSET;$('nNew').hidden=isGuest();$('nClear').hidden=!ARROWS.length;$('nArrow').setAttribute('aria-pressed',ARMODE);$('nNew').textContent=newArm&&performance.now()-newArm<3000?'Tap again for a new game':'New game';teamUI();$('nMovesH').hidden=$('nMoves').hidden=!live;
+  $('nSetup').hidden=!NSET||isGuest();$('nCtl').hidden=NSET;$('nNew').hidden=isGuest();$('nClear').disabled=!ARROWS.length;$('nArrow').textContent=ARMODE?'Arrows: ON':'Draw arrows';$('nArrow').setAttribute('aria-pressed',ARMODE);$('nNew').textContent=newArm&&performance.now()-newArm<3000?'Tap again for a new game':'New game';teamUI();$('nMovesH').hidden=$('nMoves').hidden=!live;
   $('nResign').hidden=!live||!!NG.over;$('nReview').hidden=!live||!NG.over;$('nReview').textContent=REVON?'Close review':'Game review';
   $('nResign').textContent=resArm&&performance.now()-resArm<3000?'Tap again to resign':'Resign';
   $('nRev').hidden=!(live&&REVON);
   const s=$('nStatus');let txt,cls='';
   if(!live){txt=!isGuest()?'Pick a bot and a color, then press Play.':TEAM.conn&&TEAM.conn.open?'Waiting for your friend to start a game…':TEAM.txt;if(isGuest())cls='wait'}
   else if(NG.over){txt=NG.over.title+'. '+NG.over.sub;cls=NG.over.kind==='draw'?'':NG.over.kind}
-  else if(NG.turn===NG.you&&TEAM&&teamTurn()!==TEAM.role){txt=`${nameOf(teamTurn())}'s move`;cls='wait'}
+  else if(NG.turn===NG.you&&TEAM&&teamTurn()!==myRole()){txt=`${nameOf(teamTurn())}'s move`;cls='wait'}
   else if(NG.turn===NG.you&&isGuest()&&TEAM.pend){txt='Sending your move…';cls='wait'}
   else if(NG.turn===NG.you){txt=TEAM?(NG.check?'Check! Your move, ':'Your move, ')+nameOf(myRole()):NG.check?'Check. Save your king.':'Your move';cls=NG.check?'lose':'win'}
   else{txt=bot.sf&&SF.state==='loading'?'Loading Stockfish…':`${bot.name} is thinking…`;cls='wait'}
@@ -1693,7 +1694,7 @@ function nDown(e){
   const v=sqAt(e);if(v<0)return;e.preventDefault();
   const sx=(v&7)+.5,sy=(v>>3)+.2;
   if(NSET||!NG){say(sx,sy+.2,'Press Play to start',null,'#ff9a2e',.22);return}
-  if(!REVON&&!nPromoP&&(e.button===2||ARMODE)){const sq=nFlip()?63-v:v;nsel=-1;ntg=[];adrag={from:sq,to:sq};try{cv.setPointerCapture(e.pointerId)}catch(_){}return}
+  if(!REVON&&!nPromoP&&(e.button===2||ARMODE)){const sq=nFlip()?63-v:v;nsel=-1;ntg=[];adrag={from:sq,to:sq,arm:e.button!==2};try{cv.setPointerCapture(e.pointerId)}catch(_){}return}
   if(NG.over||REVON||nPromoP)return;
   const sq=nFlip()?63-v:v,p=NG.b[sq];
   if(NG.turn!==NG.you){if(p&&p.c===NG.you){say(sx,sy,'Not your turn',null,'#ff9a2e',.22);SFX.deny()}return}
@@ -1705,7 +1706,8 @@ function nDown(e){
 }
 function nMoveP(e){if(adrag){const v=sqAt(e);if(v>=0)adrag.to=nFlip()?63-v:v;return}if(!ndrag)return;ndrag.x=e.clientX;ndrag.y=e.clientY;if(Math.hypot(ndrag.x-ndrag.sx,ndrag.y-ndrag.sy)>6)ndrag.moved=true}
 function nUp(e){
-  if(adrag){const a=adrag;adrag=null;if(a.to!==a.from&&NG)arrowToggle(a.from,a.to);return}
+  if(adrag){const a=adrag;adrag=null;if(a.to!==a.from&&NG)arrowToggle(a.from,a.to);
+    else if(a.arm&&NG&&NG.b[a.from]&&NG.b[a.from].c===NG.you&&myTurn()){ARMODE=false;nsel=a.from;ntg=NG.legal.filter(m=>m.from===a.from);nUI()}return}
   if(!ndrag)return;const from=ndrag.from,moved=ndrag.moved;ndrag=null;
   const v=sqAt(e),sq=v<0?-1:(nFlip()?63-v:v);
   if(moved&&sq>=0&&sq!==from&&NG&&myTurn()&&ntg.some(m=>m.to===sq))nTry(from,sq);
