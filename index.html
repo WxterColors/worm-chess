@@ -107,6 +107,9 @@ button.pri:hover{background:#a3d160}
 .coach p+p{font-size:14px}
 .team{background:#2c2a27;border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px}
 .team .trow{display:flex;align-items:center;gap:8px}.team b{font-size:17px}.team p{margin:0;color:var(--mute)}
+.plist{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px}.plist li{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:8px;background:#232220}
+.plist li.now{background:#3a4a2a;font-weight:700}.plist i{width:10px;height:10px;border-radius:50%;flex:none}.plist img,.pfp{width:28px;height:28px;border-radius:50%;object-fit:cover;flex:none}.pfp{width:44px;height:44px}
+#nArrow[aria-pressed=true]{background:#d9921c;color:#111}.whot{width:100%;border-collapse:collapse;font-size:14px}.whot td{padding:4px 2px;text-align:center}.whot td:first-child{text-align:left}.whot caption{text-align:left;font-weight:700;padding-bottom:4px}
 .dot{width:10px;height:10px;border-radius:50%;background:#6b6760;flex:none}.dot.on{background:#81b64c}.dot.wait{background:#e0b341}.dot.err{background:#e05a4a}
 .tlink{display:flex;gap:8px}.tlink input{flex:1;min-width:0;font:14px ui-monospace,Menlo,monospace;background:#1b1a18;color:var(--ink);border:1px solid var(--edge);border-radius:8px;padding:0 10px;min-height:44px}
 #rvRetry{margin-top:8px}#nRetry{align-self:flex-start}
@@ -177,7 +180,7 @@ button.pri:hover{background:#a3d160}
       <li>Land a piece on its head to hit it. Six hits and it dies. The bot will hit it too.</li>
       <li>Pink rings mark the squares it is heading for.</li>
       <li>A bee stings pieces on both sides, never kings. A flashing yellow target marks the piece it's after; move that piece in time and the bee misses. A stung piece can't move for 4 seconds.</li>
-      <li>Vesper, your ninja ally, throws shurikens and dashes at the wyrm and the bee. Her hits on the wyrm's head count, and she knocks the bee out for 4 seconds. Your queen wears her face.</li>
+      <li>Vesper, your ninja ally, throws shurikens and dashes at the wyrm and the bee. Her hits on the wyrm's head count, and she knocks the bee out for 4 seconds.</li>
       <li>Impossible mode: a faster, hungrier wyrm with 12 health and a smaller head to hit.</li>
     </ul>
     <h2>Wyrm's belly <span id="bellyN">0</span></h2>
@@ -192,6 +195,9 @@ button.pri:hover{background:#a3d160}
     <div class="team" id="team" hidden>
       <div class="trow"><span class="dot" id="tmDot" hidden></span><b id="tmTitle">Play with a friend</b></div>
       <p id="tmText"></p>
+      <div class="tlink"><input id="tmName" maxlength="20" placeholder="Your name" aria-label="Your name" autocomplete="nickname"><img class="pfp" id="tmPic" alt="Your photo" hidden><button id="tmPicB">Add photo</button></div>
+      <input type="file" id="tmFile" accept="image/*" hidden><button id="tmPicX" hidden>Remove photo</button>
+      <ol class="plist" id="tmPlayers" hidden></ol>
       <div class="tlink" id="tmLinkRow" hidden><input id="tmLink" readonly aria-label="Game link"><button id="tmCopy">Copy</button></div>
       <div class="opts"><button id="tmStart" class="pri">Create a game link</button><button id="tmShare" hidden>Share link</button><button id="tmLeave" hidden>Stop playing together</button></div>
     </div>
@@ -226,6 +232,7 @@ button.pri:hover{background:#a3d160}
       <div class="prog" id="rvProg"><i id="rvBar"></i></div>
       <div class="accs"><div><span>You</span><b id="accYou">–</b></div><div><span id="accBotL">Bot</span><b id="accBot">–</b></div></div>
       <svg class="graph" id="rvGraph" role="img" aria-label="Evaluation graph. Tap to jump to a move."></svg>
+      <table class="whot" id="rvWho" hidden></table>
       <table class="cnt" id="rvCnt"></table>
     </div>
     <h2 id="nMovesH">Moves</h2>
@@ -265,7 +272,7 @@ function paintPiece(ctx,t,c,s){
   if(c==='w'){g.addColorStop(0,'#ffffff');g.addColorStop(1,'#d4d2cd')}else{g.addColorStop(0,'#605d59');g.addColorStop(1,'#2f2d2b')}
   const ol=c==='w'?'#3b3936':'#1a1918',dl=c==='w'?'#8a8680':'#b3aea7';
   ctx.lineJoin='round';ctx.lineCap='round';
-  const nq=t==='q'&&c==='w';
+  const nq=false;
   for(const[k,p]of nq?PATHS.q.filter((_,i)=>i<2||i===8):PATHS[t]){
     if(k==='f'){ctx.fillStyle=g;ctx.fill(p);ctx.strokeStyle=ol;ctx.lineWidth=3.4;ctx.stroke(p)}
     else if(k==='l'){ctx.strokeStyle=dl;ctx.lineWidth=2.6;ctx.stroke(p)}
@@ -288,7 +295,7 @@ function paintQueenFace(ctx,s){
   fs('#f4c542','M40 18L41 8L46 13L50 5L54 13L59 8L60 18Q50 21 40 18Z');
   ctx.restore();
 }
-function sprite(t,c,s){const k=document.createElement('canvas');k.width=k.height=Math.max(8,Math.round(s));paintPiece(k.getContext('2d'),t,c,k.width);if(t==='q'&&c==='w')paintQueenFace(k.getContext('2d'),k.width);return k}
+function sprite(t,c,s){const k=document.createElement('canvas');k.width=k.height=Math.max(8,Math.round(s));paintPiece(k.getContext('2d'),t,c,k.width);return k}
 const SPR={},IMG={};
 function buildSprites(s){for(const c of'wb')for(const t of'pnbrqk')SPR[c+t]=sprite(t,c,s)}
 for(const c of'wb')for(const t of'pnbrqk')IMG[c+t]=sprite(t,c,64).toDataURL();
@@ -1199,23 +1206,37 @@ function sfChoose(bot,p,ms,r){
 
 /* ---------- normal chess: game ---------- */
 let MODE='worm',NG=null,NSET=true,nsel=-1,ntg=[],ndrag=null,nAn=[],nAnT=0,nTok=0,REV=null,REVON=false,nPromoP=null,resArm=0,WAV='';
-/* ---------- normal chess: play with a friend (website build only) ---------- */
-/* Two people on the same side take turns against the bot: host, bot, friend, bot...
-   The host's device owns the game and runs the bot; the friend's device sends its moves and mirrors the host. */
+/* ---------- normal chess: play with friends (website build only) ---------- */
+/* Up to three people on the same side take turns against the bot: Player 1, bot, Player 2, bot, Player 3, bot...
+   The host's device owns the game and runs the bot; friends' devices send their moves and mirror the host. */
 const TEAMOPT={};
 const PEERJS='https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js';
-let TEAM=null;
-/* planning arrows: right-drag, or turn on Draw arrows and drag. They stay until cleared, and are shared with a friend. */
+const SLOTS=['g1','g2'],PCOL={host:'rgba(255,170,0,.82)',g1:'rgba(70,150,255,.82)',g2:'rgba(220,90,230,.82)'};
+let TEAM=null,newArm=0;
+/* planning arrows: right-drag, or turn on Draw arrows and drag. They stay until cleared, and are shared. */
 let ARROWS=[],ARMODE=false,adrag=null;
-const myRole=()=>TEAM?TEAM.role:'host';
-function arrowsSend(){if(TEAM&&NG)teamSend({t:'ar',gid:NG.id,a:ARROWS})}
-function arrowToggle(f,t){const i=ARROWS.findIndex(a=>a.f===f&&a.t===t);if(i>=0)ARROWS.splice(i,1);else ARROWS.push({f,t,o:myRole()});arrowsSend();nUI()}
-function arrowsClear(send){ARROWS=[];if(send)arrowsSend();if(MODE==='normal')nUI()}
-function arrowsFrom(d){if(!NG||d.gid!==NG.id||!Array.isArray(d.a)||d.a.length>500)return;
-  ARROWS=d.a.filter(a=>a&&Number.isInteger(a.f)&&Number.isInteger(a.t)&&a.f>=0&&a.f<64&&a.t>=0&&a.t<64&&(a.o==='host'||a.o==='guest')).map(a=>({f:a.f,t:a.t,o:a.o}));nUI()}
 const isGuest=()=>!!(TEAM&&TEAM.role==='guest');
-function teamTurn(){if(!NG)return'host';let n=0;for(let i=0;i<NG.mv.length;i++)if(NG.hist[i].turn===NG.you)n++;return n%2?'guest':'host'}
-const myTurn=()=>!!(NG&&NG.turn===NG.you&&(!TEAM||teamTurn()===TEAM.role));
+const myRole=()=>!TEAM?'host':TEAM.role==='host'?'host':TEAM.slot||'?';
+const cleanName=n=>typeof n==='string'?n.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g,'').trim().slice(0,20):'';
+const okPic=u=>typeof u==='string'&&u.length<60000&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(u);
+function myPic(){let u='';try{u=localStorage.getItem('wormchess:pfp')||''}catch(_){}return okPic(u)?u:''}
+let MOVER=null;
+function myName(){let n='';try{n=localStorage.getItem('wormchess:name')||''}catch(_){}return cleanName(n)}
+const defName=id=>id==='host'?'Player 1':id==='g1'?'Player 2':'Player 3';
+function teamPlayers(){ // host only: who is here, in turn order
+  const T=TEAM,out=[{id:'host',name:myName()||defName('host'),pic:myPic()}];
+  for(const s of SLOTS){const c=T.conns[s];if(c&&c.open)out.push({id:s,name:T.names[s]||defName(s),pic:T.pics[s]||''})}
+  return out;
+}
+function teamTurn(){
+  if(!TEAM)return'host';
+  if(isGuest())return TEAM.next||'host';
+  if(!NG)return'host';let n=0;for(let i=0;i<NG.mv.length;i++)if(NG.hist[i].turn===NG.you)n++;
+  const P=teamPlayers();return P[n%P.length].id;
+}
+const myTurn=()=>!!(NG&&NG.turn===NG.you&&(!TEAM||teamTurn()===myRole()));
+const playerList=()=>!TEAM?[]:isGuest()?TEAM.players||[]:teamPlayers();
+const nameOf=id=>{const p=playerList().find(x=>x.id===id);return p?p.name:defName(id)};
 function loadPeer(){
   if(window.Peer)return Promise.resolve(window.Peer);
   return new Promise((res,rej)=>{const s=document.createElement('script');s.src=PEERJS;s.onload=()=>window.Peer?res(window.Peer):rej(new Error('peer'));s.onerror=()=>rej(new Error('peer'));document.head.appendChild(s)});
@@ -1227,32 +1248,60 @@ const okCode=c=>typeof c==='string'&&/^[a-z0-9]{6,12}$/.test(c);
 const UCIRE=/^[a-h][1-8][a-h][1-8][qrbn]?$/;
 const teamLink=()=>TEAM?location.origin+location.pathname+'#join-'+TEAM.code:'';
 function teamSay(st,txt){if(!TEAM)return;TEAM.st=st;TEAM.txt=txt;teamUI();if(MODE==='normal')nUI()}
-function teamSend(o){const c=TEAM&&TEAM.conn;if(c&&c.open){try{c.send(o)}catch(_){}}}
-const teamState=()=>!NG||NSET?{t:'st',set:true}:{t:'st',gid:NG.id,bot:NG.bot.id,you:NG.you,uci:NG.uci.slice(),over:NG.over||null};
-function teamSync(){if(TEAM&&TEAM.role==='host')teamSend(teamState())}
+function teamSend(o){ // host: to every friend; friend: to the host
+  if(!TEAM)return;const cs=TEAM.role==='host'?Object.values(TEAM.conns):[TEAM.conn];
+  for(const c of cs)if(c&&c.open){try{c.send(o)}catch(_){}}
+}
+function teamState(){
+  const P=teamPlayers();
+  if(!NG||NSET)return{t:'st',set:true,players:P};
+  return{t:'st',gid:NG.id,bot:NG.bot.id,you:NG.you,uci:NG.uci.slice(),by:NG.by.slice(),over:NG.over||null,players:P,next:teamTurn()};
+}
+function teamSync(){if(TEAM&&TEAM.role==='host'){teamSend(teamState());nUI()}}
+function arrowsSend(){if(TEAM&&NG)teamSend({t:'ar',gid:NG.id,a:ARROWS})}
+function arrowToggle(f,t){const i=ARROWS.findIndex(a=>a.f===f&&a.t===t);if(i>=0)ARROWS.splice(i,1);else ARROWS.push({f,t,o:myRole()});arrowsSend();nUI()}
+function arrowsClear(send){ARROWS=[];if(send)arrowsSend();if(MODE==='normal')nUI()}
+function arrowsFrom(d){
+  if(!NG||d.gid!==NG.id||!Array.isArray(d.a)||d.a.length>500)return;
+  ARROWS=d.a.filter(a=>a&&Number.isInteger(a.f)&&Number.isInteger(a.t)&&a.f>=0&&a.f<64&&a.t>=0&&a.t<64&&PCOL[a.o]).map(a=>({f:a.f,t:a.t,o:a.o}));
+  if(TEAM&&TEAM.role==='host')arrowsSend();nUI();
+}
 const netErr=t=>t==='network'||t==='server-error'||t==='socket-error'||t==='socket-closed';
 function teamKeepAlive(T,peer,again){
   peer.on('disconnected',()=>{if(TEAM!==T||peer.destroyed)return;teamSay('err','Lost the connection server. Reconnecting…');setTimeout(()=>{try{if(TEAM===T&&!peer.destroyed&&peer.disconnected)peer.reconnect()}catch(_){}},2000)});
   peer.on('close',()=>{if(TEAM===T&&T.peer===peer)setTimeout(()=>{if(TEAM===T&&T.peer===peer)again()},3000)});
 }
+const hereTxt=()=>{const n=teamPlayers().length;return n>1?`${n} players here. Turns go in the order below.`:'Send your friends the link (up to 2). Start a game whenever you like: they can join in the middle.'};
 
 /* host */
 async function teamHost(){
   if(TEAM)return;
   let code=null;try{code=localStorage.getItem('wormchess:room')}catch(_){}
   if(!okCode(code)){code=newCode();try{localStorage.setItem('wormchess:room',code)}catch(_){}}
-  const T=TEAM={role:'host',code,peer:null,conn:null,st:'wait',txt:'Setting up your link…',tries:0};teamUI();nUI();
+  const T=TEAM={role:'host',code,peer:null,conns:{},names:{},pics:{},st:'wait',txt:'Setting up your link…',tries:0};teamUI();nUI();
   let P;try{P=await loadPeer()}catch(e){teamSay('err','Could not load the connection library. Check your internet, then tap Stop and try again.');return}
   if(TEAM===T)teamOpenHost(P);
 }
 function teamOpenHost(P){
   const T=TEAM,peer=new P(peerId(T.code),TEAMOPT);T.peer=peer;
-  peer.on('open',()=>{if(TEAM!==T)return;T.tries=0;const on=!!(T.conn&&T.conn.open);teamSay(on?'on':'wait',on?'Your friend is here.':'Send your friend the link. Start a game whenever you like: they can join in the middle.')});
+  peer.on('open',()=>{if(TEAM!==T)return;T.tries=0;teamSay(teamPlayers().length>1?'on':'wait',hereTxt())});
   peer.on('connection',c=>{
     if(TEAM!==T){try{c.close()}catch(_){}return}
-    c.on('open',()=>{if(TEAM!==T)return;if(T.conn&&T.conn!==c){try{T.conn.close()}catch(_){}}T.conn=c;teamSay('on','Your friend is here.');teamSend(teamState())});
-    c.on('data',d=>{if(TEAM===T&&T.conn===c)teamHostMsg(d)});
-    c.on('close',()=>{if(TEAM===T&&T.conn===c){T.conn=null;teamSay('wait','Your friend left. They can come back with the same link.')}});
+    let slot=null;
+    c.on('data',d=>{
+      if(TEAM!==T||!d||typeof d!=='object')return;
+      if(d.t==='hi'){
+        const want=SLOTS.includes(d.slot)?d.slot:null,old=s=>T.conns[s]&&T.conns[s]!==c&&T.conns[s].open;
+        slot=want&&(!old(want)||d.rejoin)?want:SLOTS.find(s=>!old(s))||null;
+        if(!slot){try{c.send({t:'full'})}catch(_){}setTimeout(()=>{try{c.close()}catch(_){}},500);return}
+        if(T.conns[slot]&&T.conns[slot]!==c){try{T.conns[slot].close()}catch(_){}}
+        T.conns[slot]=c;T.names[slot]=cleanName(d.name)||defName(slot);T.pics[slot]=okPic(d.pic)?d.pic:'';
+        try{c.send({t:'you',slot})}catch(_){}
+        teamSay('on',hereTxt());teamSync();arrowsSend();return;
+      }
+      if(slot&&T.conns[slot]===c)teamHostMsg(slot,d);
+    });
+    c.on('close',()=>{if(TEAM===T&&slot&&T.conns[slot]===c){delete T.conns[slot];teamSay(teamPlayers().length>1?'on':'wait',`${T.names[slot]||defName(slot)} left. They can come back with the same link.`);teamSync()}});
   });
   peer.on('error',e=>{
     if(TEAM!==T||T.peer!==peer)return;const ty=e&&e.type;
@@ -1264,15 +1313,14 @@ function teamOpenHost(P){
   });
   teamKeepAlive(T,peer,()=>teamOpenHost(P));
 }
-function teamHostMsg(d){
-  if(!d||typeof d!=='object')return;
-  if(d.t==='hi'){teamSync();arrowsSend();return}
+function teamHostMsg(slot,d){
+  if(d.t==='name'){TEAM.names[slot]=cleanName(d.name)||defName(slot);TEAM.pics[slot]=okPic(d.pic)?d.pic:'';teamSync();return}
   if(d.t==='ar'){arrowsFrom(d);return}
   if(!NG||NSET||NG.over||d.gid!==NG.id){teamSync();return}
   if(d.t==='mv'){
     const m=typeof d.uci==='string'&&UCIRE.test(d.uci)?findUci(NG.legal,d.uci):null;
-    if(m&&NG.turn===NG.you&&teamTurn()==='guest'){nsel=-1;ntg=[];closePromo();nCommit(m)}else teamSync();
-  }else if(d.t==='resign')nEnd('Your team resigned',`${NG.bot.name} wins.`,'lose');
+    if(m&&NG.turn===NG.you&&teamTurn()===slot){nsel=-1;ntg=[];closePromo();MOVER=slot;try{nCommit(m)}finally{MOVER=null}}else teamSync();
+  }else if(d.t==='resign')nEnd('Your team resigned',`${nameOf(slot)} resigned. ${NG.bot.name} wins.`,'lose');
 }
 
 /* friend */
@@ -1280,7 +1328,8 @@ async function teamJoin(code){
   if(!WEB||!okCode(code))return;
   if(TEAM&&TEAM.role==='guest'&&TEAM.code===code)return;
   teamStop(true);
-  const T=TEAM={role:'guest',code,peer:null,conn:null,st:'wait',txt:"Connecting to your friend's game…",tries:0,pend:0};
+  let slot=null;try{const s=JSON.parse(sessionStorage.getItem('wormchess:slot')||'null');if(s&&s.code===code&&SLOTS.includes(s.slot))slot=s.slot}catch(_){}
+  const T=TEAM={role:'guest',code,slot,peer:null,conn:null,st:'wait',txt:"Connecting to your friend's game…",tries:0,pend:0,players:[],next:'host'};
   nTok++;sfCancel('bot');sfCancel('pre');sfCancel('rev');REV=null;REVON=false;$('end').hidden=true;$('evb').hidden=true;closePromo();
   NG=null;NSET=true;nsel=-1;ntg=[];ndrag=null;teamUI();nUI();layout();
   let P;try{P=await loadPeer()}catch(e){teamSay('err','Could not load the connection library. Check your internet and reload the page.');return}
@@ -1289,13 +1338,13 @@ async function teamJoin(code){
 function teamOpenGuest(P){
   const T=TEAM,peer=new P(TEAMOPT);T.peer=peer;
   const dial=()=>{
-    if(TEAM!==T||T.peer!==peer||peer.destroyed||peer.disconnected||(T.conn&&T.conn.open)||T.dialing)return;
+    if(TEAM!==T||T.peer!==peer||peer.destroyed||peer.disconnected||(T.conn&&T.conn.open)||T.dialing||T.full)return;
     T.dialing=true;
     const c=peer.connect(peerId(T.code),{reliable:true,serialization:'json'});
-    const to=setTimeout(()=>{if(c.open)return;T.dialing=false;try{c.close()}catch(_){}if(TEAM===T){teamSay('wait','Still connecting… If this keeps up, try both on Wi-Fi.');dial()}},15000);
-    c.on('open',()=>{clearTimeout(to);T.dialing=false;if(TEAM!==T){try{c.close()}catch(_){}return}T.conn=c;teamSay('on','Connected. You and your friend take turns against the bot.');c.send({t:'hi'})});
+    const to=setTimeout(()=>{if(c.open)return;T.dialing=false;try{c.close()}catch(_){}if(TEAM===T){teamSay('wait','Still connecting… If this keeps up, try everyone on Wi-Fi.');dial()}},15000);
+    c.on('open',()=>{clearTimeout(to);T.dialing=false;if(TEAM!==T){try{c.close()}catch(_){}return}T.conn=c;c.send({t:'hi',slot:T.slot,rejoin:!!T.slot,name:myName(),pic:myPic()})});
     c.on('data',d=>{if(TEAM===T&&T.conn===c)teamGuestMsg(d)});
-    c.on('close',()=>{clearTimeout(to);if(TEAM===T&&T.conn===c){T.conn=null;T.dialing=false;teamSay('wait','Lost your friend. Reconnecting…');setTimeout(dial,2500)}});
+    c.on('close',()=>{clearTimeout(to);if(TEAM===T&&T.conn===c){T.conn=null;T.dialing=false;if(!T.full){teamSay('wait','Lost the game. Reconnecting…');setTimeout(dial,2500)}}});
   };
   T.dial=dial;
   peer.on('open',()=>{T.dialing=false;dial()});
@@ -1308,9 +1357,13 @@ function teamOpenGuest(P){
 }
 function teamGuestMsg(d){
   if(!isGuest()||!d||typeof d!=='object')return;
+  if(d.t==='full'){TEAM.full=true;teamSay('err','This game already has 3 players.');return}
+  if(d.t==='you'){if(SLOTS.includes(d.slot)){TEAM.slot=d.slot;try{sessionStorage.setItem('wormchess:slot',JSON.stringify({code:TEAM.code,slot:d.slot}))}catch(_){}teamSay('on','Connected.')}return}
   if(d.t==='ar'){arrowsFrom(d);return}
   if(d.t!=='st')return;
   TEAM.pend=0;
+  if(Array.isArray(d.players))TEAM.players=d.players.filter(p=>p&&(p.id==='host'||SLOTS.includes(p.id))).slice(0,3).map(p=>({id:p.id,name:cleanName(p.name)||defName(p.id),pic:okPic(p.pic)?p.pic:''}));
+  TEAM.next=d.next==='host'||SLOTS.includes(d.next)?d.next:'host';
   if(d.set||!d.gid){
     if(NG&&!NSET){nTok++;sfCancel('pre');sfCancel('rev');REVON=false;$('end').hidden=true;$('evb').hidden=true;closePromo()}
     NSET=true;nsel=-1;ntg=[];nUI();layout();return;
@@ -1322,13 +1375,15 @@ function teamGuestMsg(d){
   if(same){
     for(const u of d.uci.slice(NG.uci.length)){if(NG.over)break;const m=findUci(NG.legal,u);if(!m)break;nsel=-1;ntg=[];closePromo();nCommit(m)}
     if(over&&!NG.over)nEnd(over.title,over.sub,over.kind);
-    nUI();return;
+    takeBy(d);nUI();return;
   }
   const keep={bot:PICK.bot,col:PICK.col};PICK.bot=bi;PICK.col=d.you;nNew(true);Object.assign(PICK,keep);NG.id=d.gid;
   for(const u of d.uci){if(NG.over)break;const m=findUci(NG.legal,u);if(!m)break;nCommit(m,true)}
   if(over&&!NG.over)NG.over=over;
-  nsel=-1;ntg=[];nUI();layout();setTimeout(preTick,50);
+  takeBy(d);nsel=-1;ntg=[];nUI();layout();setTimeout(preTick,50);
 }
+function takeBy(d){if(NG&&Array.isArray(d.by)&&d.by.length<=NG.mv.length+2)NG.by=d.by.map(x=>x==='host'||x==='bot'||SLOTS.includes(x)?x:'host')}
+function teamNameSend(){if(isGuest())teamSend({t:'name',name:myName(),pic:myPic()});else teamSync();teamUI()}
 /* a move made on this device */
 function nMine(m){
   if(isGuest()){
@@ -1340,9 +1395,10 @@ function nMine(m){
 }
 function teamStop(quiet){
   const T=TEAM;if(!T)return;TEAM=null;
-  try{T.conn&&T.conn.close()}catch(_){}try{T.peer&&T.peer.destroy()}catch(_){}
+  try{T.conn&&T.conn.close()}catch(_){}try{for(const c of Object.values(T.conns||{}))c.close()}catch(_){}try{T.peer&&T.peer.destroy()}catch(_){}
   if(T.role==='guest'){
-    nTok++;sfCancel('pre');sfCancel('rev');REV=null;REVON=false;NG=null;NSET=true;$('end').hidden=true;$('evb').hidden=true;closePromo();
+    try{sessionStorage.removeItem('wormchess:slot')}catch(_){}
+    nTok++;sfCancel('pre');sfCancel('rev');REV=null;REVON=false;NG=null;NSET=true;ARROWS=[];$('end').hidden=true;$('evb').hidden=true;closePromo();
     if(!quiet&&location.hash.startsWith('#join-')){try{history.replaceState(null,'',location.pathname+location.search+'#normal')}catch(_){}}
   }
   if(!quiet){teamUI();nUI();layout()}
@@ -1350,12 +1406,20 @@ function teamStop(quiet){
 function teamUI(){
   const box=$('team');box.hidden=!WEB||MODE!=='normal';if(box.hidden)return;
   const T=TEAM,g=isGuest();
-  $('tmTitle').textContent=g?'Playing with a friend':'Play with a friend';
+  $('tmTitle').textContent=g?'Playing with friends':'Play with friends';
   $('tmDot').className='dot '+(T?T.st:'');$('tmDot').hidden=!T;
-  $('tmText').textContent=T?T.txt:'Team up against a bot: you move, the bot moves, your friend moves, the bot moves. Your friend just opens a link, no account needed.';
+  $('tmText').textContent=T?T.txt:'Team up against a bot with 1 or 2 friends. You take turns, with the bot moving between each of you. Friends just open a link, no account needed.';
   const host=!!(T&&T.role==='host');$('tmLinkRow').hidden=!host;if(host)$('tmLink').value=teamLink();
   $('tmShare').hidden=!(host&&navigator.share);
   $('tmStart').hidden=!!T;$('tmLeave').hidden=!T;$('tmLeave').textContent=g?'Leave this game':'Stop playing together';
+  if(document.activeElement!==$('tmName'))$('tmName').value=myName();
+  const pic=myPic();$('tmPic').hidden=!pic;if(pic)$('tmPic').src=pic;$('tmPicX').hidden=!pic;$('tmPicB').textContent=pic?'Change photo':'Add photo';
+  const L=$('tmPlayers'),P=playerList(),live=NG&&!NSET&&!NG.over&&NG.turn===NG.you,nx=live?teamTurn():null,me=myRole();
+  L.hidden=!T||!P.length;L.textContent='';
+  for(const p of P){const li=document.createElement('li');if(p.id===nx)li.className='now';
+    const sw=document.createElement('i');sw.style.background=PCOL[p.id];li.appendChild(sw);
+    if(p.pic&&okPic(p.pic)){const im=document.createElement('img');im.src=p.pic;im.alt='';li.appendChild(im)}
+    li.appendChild(document.createTextNode(p.name+(p.id===me?' (you)':'')+(p.id===nx?' — their move':'')));L.appendChild(li)}
 }
 const PICK={bot:5,col:'w'},NB0=startBoard(),BAV={};
 const npos=()=>({b:NG.b,turn:NG.turn,castle:NG.castle,ep:NG.ep});
@@ -1365,7 +1429,7 @@ function nNew(quiet){
   nTok++;sfCancel('bot');sfCancel('rev');sfCancel('pre');REV=null;REVON=false;
   const bot=BOTS[PICK.bot],you=PICK.col==='r'?(rnd()<.5?'w':'b'):PICK.col;
   ARROWS=[];adrag=null;
-  NG={id:Date.now(),bot,you,b:startBoard(),turn:'w',castle:{K:true,Q:true,k:true,q:true},ep:-1,half:0,san:[],uci:[],mv:[],hist:[],capW:[],capB:[],last:null,over:null,reps:{},ev:[]};
+  NG={id:Date.now(),bot,you,b:startBoard(),turn:'w',castle:{K:true,Q:true,k:true,q:true},ep:-1,half:0,san:[],uci:[],mv:[],hist:[],capW:[],capB:[],last:null,over:null,reps:{},ev:[],by:[]};
   NG.hist.push({b:NG.b,turn:'w',castle:NG.castle,ep:-1});NG.reps[nKey()]=1;
   NSET=false;nsel=-1;ntg=[];ndrag=null;nAn=[];resArm=0;$('end').hidden=true;$('evb').hidden=true;
   if(quiet)return nRefresh(true);
@@ -1395,6 +1459,7 @@ function nCommit(m,quiet){
   NG.half=(m.p.t==='p'||m.cap)?0:NG.half+1;NG.last={from:m.from,to:m.to};
   if(!quiet){nAn=[{id:m.p.id,from:m.from,to:m.to}];if(m.castle)nAn.push({id:NG.b[m.rt].id,from:m.rf,to:m.rt});nAnT=performance.now()}
   const k=nKey();NG.reps[k]=(NG.reps[k]||0)+1;
+  NG.by.push(p0.turn===NG.you?(MOVER||myRole()):'bot');
   NG.uci.push(uciOf(m));
   NG.mv.push({from:m.from,to:m.to,pt:m.p.t,capt:m.cap?m.cap.t:null,promo:m.promo||null,uci:uciOf(m),forced:ms.length===1});
   NG.hist.push({b:NG.b,turn:NG.turn,castle:NG.castle,ep:NG.ep});
@@ -1545,7 +1610,7 @@ function drawGraph(){
 }
 function nRevUI(){
   if(!REVON||!REV||!NG)return;
-  const R=REV,k=R.view,N=NG.hist.length,bot=NG.bot,you=NG.you;
+  const R=REV,k=R.view,N=NG.hist.length,bot=NG.bot,you=NG.you,hum=[...new Set((NG.by||[]).filter(x=>x&&x!=='bot'))],multi=hum.length>1;
   $('rvProg').hidden=R.done||!!R.err;$('rvBar').style.width=(N?R.cnt/N*100:0)+'%';
   let title='',text='',line='',c=null;
   $('rvRetry').hidden=!(R.err&&SF.state==='failed');
@@ -1557,6 +1622,7 @@ function nRevUI(){
   }else{
     const i=k-1,num=(i>>1)+1;c=R.cls[i];
     title=(i%2===0?num+'. ':num+'… ')+NG.san[i]+(c?' · '+CL[c].n:'');
+    const who=NG.by&&NG.by[i];if(multi&&who&&who!=='bot')title+=' · '+nameOf(who);
     if(c){text=CL[c].t;const b=R.res[i];
       if(c==='book'){const on=openingName(NG.san.slice(0,i+1));if(on)text+=' '+on+'.'}
       else if(b&&b.best&&!['best','brilliant','forced'].includes(c)){text+=` Best was ${pvLine(i,[b.best],1).replace(/^\d+(?:\.|…)\s*/,'')}.`;line='Engine line: '+pvLine(i,b.pv,6)}
@@ -1570,6 +1636,13 @@ function nRevUI(){
   const cnt=side=>{const o={};NG.mv.forEach((m,i)=>{if(NG.hist[i].turn===side&&R.cls[i])o[R.cls[i]]=(o[R.cls[i]]||0)+1});return o};
   const cy=cnt(you),cb=cnt(opp(you));
   $('rvCnt').innerHTML=`<tr><td></td><td>You</td><td>${bot.name}</td></tr>`+CLO.filter(c=>c!=='forced'||cy.forced||cb.forced).map(c=>`<tr><td>${bdg(c,true)}${CL[c].n}</td><td style="color:${CL[c].c}">${cy[c]||0}</td><td style="color:${CL[c].c}">${cb[c]||0}</td></tr>`).join('');
+  const W=$('rvWho');W.hidden=!multi;
+  if(multi){W.textContent='';const hd=W.insertRow();for(const h of['Who','Accuracy','?!','?','??']){const c=hd.insertCell();c.textContent=h}
+    let worst=null,wb=-1;
+    for(const id of hum){let s=0,n=0;const o={};NG.mv.forEach((m,i)=>{if(NG.by[i]===id&&R.cls[i]){o[R.cls[i]]=(o[R.cls[i]]||0)+1;if(R.acc[i]!=null){s+=R.acc[i];n++}}});
+      const row=W.insertRow();for(const[v,col]of[[nameOf(id),PCOL[id]],[n?(s/n).toFixed(1):'–',''],[o.inacc||0,CL.inacc.c],[o.mistake||0,CL.mistake.c],[o.blunder||0,CL.blunder.c]]){const c=row.insertCell();c.textContent=v;if(col)c.style.color=col}
+      const b=(o.blunder||0)*100+(o.mistake||0)*10+(o.inacc||0);if(b>wb){wb=b;worst=id}}
+    W.createCaption().textContent=wb>0?`Most slips: ${nameOf(worst)}`:'No mistakes from anyone!';}
   const r=R.res[k];$('evbW').style.width=(r?r.wpW:50)+'%';$('evbT').textContent=r?evalTxt(r):'…';
   drawGraph();
 }
@@ -1585,16 +1658,16 @@ function nUI(){
     let mat=0;NG.b.forEach(p=>{if(p)mat+=(p.c===you?1:-1)*PTS[p.t]});
     $('advYou').textContent=mat>0?'+'+mat:'';$('advBot').textContent=mat<0?'+'+(-mat):'';
   }else{$('capBot').innerHTML=$('capYou').innerHTML='';$('advYou').textContent=$('advBot').textContent=''}
-  $('nSetup').hidden=!NSET||isGuest();$('nCtl').hidden=NSET;$('nNew').hidden=isGuest();$('nClear').hidden=!ARROWS.length;$('nArrow').setAttribute('aria-pressed',ARMODE);$('nArrow').textContent=ARMODE?'Drawing arrows: on':'Draw arrows';teamUI();$('nMovesH').hidden=$('nMoves').hidden=!live;
+  $('nSetup').hidden=!NSET||isGuest();$('nCtl').hidden=NSET;$('nNew').hidden=isGuest();$('nClear').hidden=!ARROWS.length;$('nArrow').setAttribute('aria-pressed',ARMODE);$('nNew').textContent=newArm&&performance.now()-newArm<3000?'Tap again for a new game':'New game';teamUI();$('nMovesH').hidden=$('nMoves').hidden=!live;
   $('nResign').hidden=!live||!!NG.over;$('nReview').hidden=!live||!NG.over;$('nReview').textContent=REVON?'Close review':'Game review';
   $('nResign').textContent=resArm&&performance.now()-resArm<3000?'Tap again to resign':'Resign';
   $('nRev').hidden=!(live&&REVON);
   const s=$('nStatus');let txt,cls='';
   if(!live){txt=!isGuest()?'Pick a bot and a color, then press Play.':TEAM.conn&&TEAM.conn.open?'Waiting for your friend to start a game…':TEAM.txt;if(isGuest())cls='wait'}
   else if(NG.over){txt=NG.over.title+'. '+NG.over.sub;cls=NG.over.kind==='draw'?'':NG.over.kind}
-  else if(NG.turn===NG.you&&TEAM&&teamTurn()!==TEAM.role){txt=TEAM.role==='host'&&!(TEAM.conn&&TEAM.conn.open)?"Your friend's move. Waiting for them to join…":"Your friend's move";cls='wait'}
+  else if(NG.turn===NG.you&&TEAM&&teamTurn()!==TEAM.role){txt=`${nameOf(teamTurn())}'s move`;cls='wait'}
   else if(NG.turn===NG.you&&isGuest()&&TEAM.pend){txt='Sending your move…';cls='wait'}
-  else if(NG.turn===NG.you){txt=NG.check?'Check. Save your king.':'Your move';cls=NG.check?'lose':'win'}
+  else if(NG.turn===NG.you){txt=TEAM?(NG.check?'Check! Your move, ':'Your move, ')+nameOf(myRole()):NG.check?'Check. Save your king.':'Your move';cls=NG.check?'lose':'win'}
   else{txt=bot.sf&&SF.state==='loading'?'Loading Stockfish…':`${bot.name} is thinking…`;cls='wait'}
   s.textContent=txt;s.className='status '+cls;
   const on=live&&NG.san.length?openingName(NG.san):'';$('nOpen').textContent=on?'Opening: '+on:'';
@@ -1624,7 +1697,7 @@ function nDown(e){
   if(NG.over||REVON||nPromoP)return;
   const sq=nFlip()?63-v:v,p=NG.b[sq];
   if(NG.turn!==NG.you){if(p&&p.c===NG.you){say(sx,sy,'Not your turn',null,'#ff9a2e',.22);SFX.deny()}return}
-  if(!myTurn()){if(p&&p.c===NG.you){say(sx,sy,"Your friend's turn",null,'#ff9a2e',.22);SFX.deny()}return}
+  if(!myTurn()){if(p&&p.c===NG.you){say(sx,sy,`${nameOf(teamTurn())}'s turn`,null,'#ff9a2e',.22);SFX.deny()}return}
   if(isGuest()&&TEAM.pend&&Date.now()-TEAM.pend<5000)return;
   if(nsel>=0&&nsel!==sq&&ntg.some(m=>m.to===sq)){nTry(nsel,sq);return}
   if(p&&p.c===NG.you){nsel=sq;ntg=NG.legal.filter(m=>m.from===sq);ndrag={from:sq,x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY,moved:false,touch:e.pointerType!=='mouse'};try{cv.setPointerCapture(e.pointerId)}catch(_){}}
@@ -1667,8 +1740,8 @@ function drawNormal(){
     bx.drawImage(SPR[p.c+p.t],X(i),Y(i),q,q)}
   for(const[p,x,y]of late)bx.drawImage(SPR[p.c+p.t],x,y,q,q);
   if(live){const c=i=>[X(i)+q/2,Y(i)+q/2];
-    for(const a of ARROWS){const[x1,y1]=c(a.f),[x2,y2]=c(a.t);arrowN(x1,y1,x2,y2,q,a.o===myRole()?'rgba(255,170,0,.82)':'rgba(70,150,255,.82)')}
-    if(adrag&&adrag.to!==adrag.from){const[x1,y1]=c(adrag.from),[x2,y2]=c(adrag.to);arrowN(x1,y1,x2,y2,q,'rgba(255,170,0,.5)')}}
+    for(const a of ARROWS){const[x1,y1]=c(a.f),[x2,y2]=c(a.t);arrowN(x1,y1,x2,y2,q,PCOL[a.o]||PCOL.host)}
+    if(adrag&&adrag.to!==adrag.from){const[x1,y1]=c(adrag.from),[x2,y2]=c(adrag.to);arrowN(x1,y1,x2,y2,q,(PCOL[myRole()]||PCOL.host).replace('.82','.5'))}}
   if(rv&&k>0){
     const bst=REV.res[k-1]&&REV.res[k-1].best;
     if(cl&&bst&&!['best','brilliant','book','forced'].includes(cl)){const sq=u=>(8-+u[1])*8+'abcdefgh'.indexOf(u[0]);arrowN(X(sq(bst.slice(0,2)))+q/2,Y(sq(bst.slice(0,2)))+q/2,X(sq(bst.slice(2,4)))+q/2,Y(sq(bst.slice(2,4)))+q/2,q,'rgba(111,168,62,.85)')}
@@ -1720,7 +1793,14 @@ addEventListener('hashchange',()=>{const h=location.hash,j=WEB&&h.startsWith('#j
 $('bots').addEventListener('click',e=>{const b=e.target.closest('[data-bot]');if(!b)return;PICK.bot=+b.dataset.bot;pickUI()});
 document.querySelectorAll('[data-col]').forEach(b=>b.addEventListener('click',()=>{PICK.col=b.dataset.col;pickUI()}));
 $('nPlay').addEventListener('click',()=>{nNew();const r=$('play').getBoundingClientRect();if(r.top<0||r.top>innerHeight*.5)$('play').scrollIntoView({block:'start',behavior:RM?'auto':'smooth'})});
-$('nNew').addEventListener('click',nShowSetup);
+$('nNew').addEventListener('click',()=>{if(NG&&!NSET&&!NG.over&&NG.mv.length){const now=performance.now();if(!newArm||now-newArm>3000){newArm=now;nUI();setTimeout(()=>{if(newArm===now){newArm=0;nUI()}},3000);return}}newArm=0;nShowSetup()});
+$('tmName').addEventListener('change',()=>{try{localStorage.setItem('wormchess:name',cleanName($('tmName').value))}catch(_){}teamNameSend()});
+$('tmPicB').addEventListener('click',()=>$('tmFile').click());
+$('tmPicX').addEventListener('click',()=>{try{localStorage.removeItem('wormchess:pfp')}catch(_){}teamNameSend()});
+$('tmFile').addEventListener('change',async()=>{const f=$('tmFile').files[0];$('tmFile').value='';if(!f||!/^image\//.test(f.type))return;
+  try{const bm=await createImageBitmap(f),s=Math.min(bm.width,bm.height),k=document.createElement('canvas');k.width=k.height=96;
+    k.getContext('2d').drawImage(bm,(bm.width-s)/2,(bm.height-s)/2,s,s,0,0,96,96);const u=k.toDataURL('image/jpeg',.82);
+    if(okPic(u)){localStorage.setItem('wormchess:pfp',u);teamNameSend()}}catch(_){say(3.5,3.6,'Could not use that picture',null,'#ff9a2e',.22)}});
 $('nArrow').addEventListener('click',()=>{ARMODE=!ARMODE;nsel=-1;ntg=[];nUI()});
 $('nClear').addEventListener('click',()=>arrowsClear(true));
 $('nResign').addEventListener('click',()=>{
