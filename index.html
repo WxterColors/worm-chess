@@ -210,6 +210,8 @@ button.pri:hover{background:#a3d160}
     <div class="opts" id="nCtl" hidden>
       <button id="nResign">Resign</button>
       <button id="nReview" class="pri" hidden>Game review</button>
+      <button id="nArrow" aria-pressed="false">Draw arrows</button>
+      <button id="nClear" hidden>Clear arrows</button>
       <button id="nNew">New game</button>
       <button id="nSnd" aria-pressed="true">Sound on</button>
     </div>
@@ -1203,6 +1205,14 @@ let MODE='worm',NG=null,NSET=true,nsel=-1,ntg=[],ndrag=null,nAn=[],nAnT=0,nTok=0
 const TEAMOPT={};
 const PEERJS='https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js';
 let TEAM=null;
+/* planning arrows: right-drag, or turn on Draw arrows and drag. They stay until cleared, and are shared with a friend. */
+let ARROWS=[],ARMODE=false,adrag=null;
+const myRole=()=>TEAM?TEAM.role:'host';
+function arrowsSend(){if(TEAM&&NG)teamSend({t:'ar',gid:NG.id,a:ARROWS})}
+function arrowToggle(f,t){const i=ARROWS.findIndex(a=>a.f===f&&a.t===t);if(i>=0)ARROWS.splice(i,1);else ARROWS.push({f,t,o:myRole()});arrowsSend();nUI()}
+function arrowsClear(send){ARROWS=[];if(send)arrowsSend();if(MODE==='normal')nUI()}
+function arrowsFrom(d){if(!NG||d.gid!==NG.id||!Array.isArray(d.a)||d.a.length>500)return;
+  ARROWS=d.a.filter(a=>a&&Number.isInteger(a.f)&&Number.isInteger(a.t)&&a.f>=0&&a.f<64&&a.t>=0&&a.t<64&&(a.o==='host'||a.o==='guest')).map(a=>({f:a.f,t:a.t,o:a.o}));nUI()}
 const isGuest=()=>!!(TEAM&&TEAM.role==='guest');
 function teamTurn(){if(!NG)return'host';let n=0;for(let i=0;i<NG.mv.length;i++)if(NG.hist[i].turn===NG.you)n++;return n%2?'guest':'host'}
 const myTurn=()=>!!(NG&&NG.turn===NG.you&&(!TEAM||teamTurn()===TEAM.role));
@@ -1256,7 +1266,8 @@ function teamOpenHost(P){
 }
 function teamHostMsg(d){
   if(!d||typeof d!=='object')return;
-  if(d.t==='hi'){teamSync();return}
+  if(d.t==='hi'){teamSync();arrowsSend();return}
+  if(d.t==='ar'){arrowsFrom(d);return}
   if(!NG||NSET||NG.over||d.gid!==NG.id){teamSync();return}
   if(d.t==='mv'){
     const m=typeof d.uci==='string'&&UCIRE.test(d.uci)?findUci(NG.legal,d.uci):null;
@@ -1296,7 +1307,9 @@ function teamOpenGuest(P){
   teamKeepAlive(T,peer,()=>teamOpenGuest(P));
 }
 function teamGuestMsg(d){
-  if(!isGuest()||!d||typeof d!=='object'||d.t!=='st')return;
+  if(!isGuest()||!d||typeof d!=='object')return;
+  if(d.t==='ar'){arrowsFrom(d);return}
+  if(d.t!=='st')return;
   TEAM.pend=0;
   if(d.set||!d.gid){
     if(NG&&!NSET){nTok++;sfCancel('pre');sfCancel('rev');REVON=false;$('end').hidden=true;$('evb').hidden=true;closePromo()}
@@ -1351,6 +1364,7 @@ const nFlip=()=>NSET||!NG?PICK.col==='b':NG.you==='b';
 function nNew(quiet){
   nTok++;sfCancel('bot');sfCancel('rev');sfCancel('pre');REV=null;REVON=false;
   const bot=BOTS[PICK.bot],you=PICK.col==='r'?(rnd()<.5?'w':'b'):PICK.col;
+  ARROWS=[];adrag=null;
   NG={id:Date.now(),bot,you,b:startBoard(),turn:'w',castle:{K:true,Q:true,k:true,q:true},ep:-1,half:0,san:[],uci:[],mv:[],hist:[],capW:[],capB:[],last:null,over:null,reps:{},ev:[]};
   NG.hist.push({b:NG.b,turn:'w',castle:NG.castle,ep:-1});NG.reps[nKey()]=1;
   NSET=false;nsel=-1;ntg=[];ndrag=null;nAn=[];resArm=0;$('end').hidden=true;$('evb').hidden=true;
@@ -1571,7 +1585,7 @@ function nUI(){
     let mat=0;NG.b.forEach(p=>{if(p)mat+=(p.c===you?1:-1)*PTS[p.t]});
     $('advYou').textContent=mat>0?'+'+mat:'';$('advBot').textContent=mat<0?'+'+(-mat):'';
   }else{$('capBot').innerHTML=$('capYou').innerHTML='';$('advYou').textContent=$('advBot').textContent=''}
-  $('nSetup').hidden=!NSET||isGuest();$('nCtl').hidden=NSET;$('nNew').hidden=isGuest();teamUI();$('nMovesH').hidden=$('nMoves').hidden=!live;
+  $('nSetup').hidden=!NSET||isGuest();$('nCtl').hidden=NSET;$('nNew').hidden=isGuest();$('nClear').hidden=!ARROWS.length;$('nArrow').setAttribute('aria-pressed',ARMODE);$('nArrow').textContent=ARMODE?'Drawing arrows: on':'Draw arrows';teamUI();$('nMovesH').hidden=$('nMoves').hidden=!live;
   $('nResign').hidden=!live||!!NG.over;$('nReview').hidden=!live||!NG.over;$('nReview').textContent=REVON?'Close review':'Game review';
   $('nResign').textContent=resArm&&performance.now()-resArm<3000?'Tap again to resign':'Resign';
   $('nRev').hidden=!(live&&REVON);
@@ -1606,6 +1620,7 @@ function nDown(e){
   const v=sqAt(e);if(v<0)return;e.preventDefault();
   const sx=(v&7)+.5,sy=(v>>3)+.2;
   if(NSET||!NG){say(sx,sy+.2,'Press Play to start',null,'#ff9a2e',.22);return}
+  if(!REVON&&!nPromoP&&(e.button===2||ARMODE)){const sq=nFlip()?63-v:v;nsel=-1;ntg=[];adrag={from:sq,to:sq};try{cv.setPointerCapture(e.pointerId)}catch(_){}return}
   if(NG.over||REVON||nPromoP)return;
   const sq=nFlip()?63-v:v,p=NG.b[sq];
   if(NG.turn!==NG.you){if(p&&p.c===NG.you){say(sx,sy,'Not your turn',null,'#ff9a2e',.22);SFX.deny()}return}
@@ -1615,8 +1630,9 @@ function nDown(e){
   if(p&&p.c===NG.you){nsel=sq;ntg=NG.legal.filter(m=>m.from===sq);ndrag={from:sq,x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY,moved:false,touch:e.pointerType!=='mouse'};try{cv.setPointerCapture(e.pointerId)}catch(_){}}
   else{nsel=-1;ntg=[]}
 }
-function nMoveP(e){if(!ndrag)return;ndrag.x=e.clientX;ndrag.y=e.clientY;if(Math.hypot(ndrag.x-ndrag.sx,ndrag.y-ndrag.sy)>6)ndrag.moved=true}
+function nMoveP(e){if(adrag){const v=sqAt(e);if(v>=0)adrag.to=nFlip()?63-v:v;return}if(!ndrag)return;ndrag.x=e.clientX;ndrag.y=e.clientY;if(Math.hypot(ndrag.x-ndrag.sx,ndrag.y-ndrag.sy)>6)ndrag.moved=true}
 function nUp(e){
+  if(adrag){const a=adrag;adrag=null;if(a.to!==a.from&&NG)arrowToggle(a.from,a.to);return}
   if(!ndrag)return;const from=ndrag.from,moved=ndrag.moved;ndrag=null;
   const v=sqAt(e),sq=v<0?-1:(nFlip()?63-v:v);
   if(moved&&sq>=0&&sq!==from&&NG&&myTurn()&&ntg.some(m=>m.to===sq))nTry(from,sq);
@@ -1650,6 +1666,9 @@ function drawNormal(){
     const a=am[p.id];if(a&&at<1&&a.to===i){late.push([p,X(a.from)+(X(a.to)-X(a.from))*ease,Y(a.from)+(Y(a.to)-Y(a.from))*ease]);continue}
     bx.drawImage(SPR[p.c+p.t],X(i),Y(i),q,q)}
   for(const[p,x,y]of late)bx.drawImage(SPR[p.c+p.t],x,y,q,q);
+  if(live){const c=i=>[X(i)+q/2,Y(i)+q/2];
+    for(const a of ARROWS){const[x1,y1]=c(a.f),[x2,y2]=c(a.t);arrowN(x1,y1,x2,y2,q,a.o===myRole()?'rgba(255,170,0,.82)':'rgba(70,150,255,.82)')}
+    if(adrag&&adrag.to!==adrag.from){const[x1,y1]=c(adrag.from),[x2,y2]=c(adrag.to);arrowN(x1,y1,x2,y2,q,'rgba(255,170,0,.5)')}}
   if(rv&&k>0){
     const bst=REV.res[k-1]&&REV.res[k-1].best;
     if(cl&&bst&&!['best','brilliant','book','forced'].includes(cl)){const sq=u=>(8-+u[1])*8+'abcdefgh'.indexOf(u[0]);arrowN(X(sq(bst.slice(0,2)))+q/2,Y(sq(bst.slice(0,2)))+q/2,X(sq(bst.slice(2,4)))+q/2,Y(sq(bst.slice(2,4)))+q/2,q,'rgba(111,168,62,.85)')}
@@ -1702,6 +1721,8 @@ $('bots').addEventListener('click',e=>{const b=e.target.closest('[data-bot]');if
 document.querySelectorAll('[data-col]').forEach(b=>b.addEventListener('click',()=>{PICK.col=b.dataset.col;pickUI()}));
 $('nPlay').addEventListener('click',()=>{nNew();const r=$('play').getBoundingClientRect();if(r.top<0||r.top>innerHeight*.5)$('play').scrollIntoView({block:'start',behavior:RM?'auto':'smooth'})});
 $('nNew').addEventListener('click',nShowSetup);
+$('nArrow').addEventListener('click',()=>{ARMODE=!ARMODE;nsel=-1;ntg=[];nUI()});
+$('nClear').addEventListener('click',()=>arrowsClear(true));
 $('nResign').addEventListener('click',()=>{
   if(!NG||NG.over||NSET)return;const now=performance.now();
   if(!resArm||now-resArm>3000){resArm=now;nUI();setTimeout(()=>{if(resArm===now){resArm=0;nUI()}},3000);return}
