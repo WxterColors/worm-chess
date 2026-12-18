@@ -22,6 +22,7 @@ button.pri:hover{background:#a3d160}
 .seg{display:flex;border-radius:10px;padding:3px;gap:2px;background:#1e1d1a}
 .seg button{border:0;background:transparent;min-height:38px;border-radius:7px;padding:0 12px}
 .seg button[aria-pressed=true]{background:#4b4844}
+#nModeSeg button{flex:1}#nModeSeg button[data-cards="1"][aria-pressed=true]{background:#7b4fb0;color:#fff}
 .seg button[data-sp=impossible][aria-pressed=true]{background:#c0283f;color:#fff}
 .stage{display:flex;flex-wrap:wrap;justify-content:center;align-items:stretch;gap:20px 26px;padding:6px max(16px,3vw) 28px}
 .play{display:flex;flex-direction:column;gap:6px}
@@ -105,6 +106,7 @@ button.pri:hover{background:#a3d160}
 .coach b{display:block;font-size:17px;line-height:1.25}
 .coach p{margin:3px 0 0;color:var(--mute)}
 .coach p+p{font-size:14px}
+.cards{background:#2a2433;border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:6px}.cards p{margin:0;font-size:14px}#cdMine{background:#3b2f4d;border:2px solid #b48be0;border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:6px}#cdMine.used{opacity:.55}#cdMine b{color:#e6c3ff;font-size:17px}#cdMsg{color:#ffd86b}#cdOthers{opacity:.75;font-size:13px!important}.chk{display:flex;gap:8px;align-items:center;margin:6px 0;font-size:15px}.chk input{width:20px;height:20px}
 .team{background:#2c2a27;border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px}
 .team .trow{display:flex;align-items:center;gap:8px}.team b{font-size:17px}.team p{margin:0;color:var(--mute)}
 .plist{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px}.plist li{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:8px;background:#232220}
@@ -192,6 +194,11 @@ button.pri:hover{background:#a3d160}
   <aside class="side" id="sideN" hidden>
     <p class="status" id="nStatus">Pick a bot and a color, then press Play.</p>
     <p class="open" id="nOpen"></p>
+    <div class="cards" id="cards" hidden>
+      <b>Power-up card</b>
+      <div id="cdMine"><b id="cdName"></b><p id="cdDesc"></p><button id="cdPlay" class="pri">Play card</button></div>
+      <p id="cdMsg"></p><p id="cdOthers"></p>
+    </div>
     <div class="team" id="team" hidden>
       <div class="trow"><span class="dot" id="tmDot" hidden></span><b id="tmTitle">Play with a friend</b></div>
       <p id="tmText"></p>
@@ -211,6 +218,9 @@ button.pri:hover{background:#a3d160}
         <button data-col="r" aria-pressed="false"><img id="icR" alt="">Random</button>
         <button data-col="b" aria-pressed="false"><img id="icB" alt="">Black</button>
       </div>
+      <h2>Game mode</h2>
+      <div class="seg" role="group" aria-label="Game mode" id="nModeSeg"><button data-cards="0" aria-pressed="false">Classic</button><button data-cards="1" aria-pressed="true">Power-ups</button></div>
+      <p class="blurb" id="nModeTip"></p>
       <button class="pri" id="nPlay">Play</button>
     </div>
     <div class="opts" id="nCtl" hidden>
@@ -1184,7 +1194,7 @@ function sfNext(){
   if(SF.state!=='ready'||SF.job||!SF.queue.length)return;
   const j=SF.job=SF.queue.shift(),o=j.o;
   sfSend('setoption name MultiPV value '+(o.multipv||1));
-  sfSend('position startpos'+(o.moves.length?' moves '+o.moves.join(' '):''));
+  sfSend('position '+(o.fen?'fen '+o.fen:'startpos')+(o.moves.length?' moves '+o.moves.join(' '):''));
   sfSend('go'+(o.depth?' depth '+o.depth:'')+(o.movetime?' movetime '+o.movetime:''));
 }
 function sfGo(o){return new Promise((resolve,reject)=>{SF.queue.push({o,kind:o.kind,resolve,reject,lines:[]});if(SF.state==='failed'){sfFlush();return}sfBoot();sfNext()})}
@@ -1231,7 +1241,7 @@ function teamPlayers(){ // host only: who is here, in turn order
 function teamTurn(){
   if(!TEAM)return'host';
   if(isGuest())return TEAM.next||'host';
-  if(!NG)return'host';let n=0;for(let i=0;i<NG.mv.length;i++)if(NG.hist[i].turn===NG.you)n++;
+  if(!NG)return'host';let n=(NG.cards&&NG.cards.skip)||0;for(let i=0;i<NG.mv.length;i++)if(NG.hist[i].turn===NG.you)n++;
   const P=teamPlayers();return P[n%P.length].id;
 }
 const myTurn=()=>!!(NG&&NG.turn===NG.you&&(!TEAM||teamTurn()===myRole()));
@@ -1255,9 +1265,9 @@ function teamSend(o){ // host: to every friend; friend: to the host
 function teamState(){
   const P=teamPlayers();
   if(!NG||NSET)return{t:'st',set:true,players:P};
-  return{t:'st',gid:NG.id,bot:NG.bot.id,you:NG.you,uci:NG.uci.slice(),by:NG.by.slice(),over:NG.over||null,players:P,next:teamTurn()};
+  return{t:'st',gid:NG.id,bot:NG.bot.id,you:NG.you,uci:NG.uci.slice(),by:NG.by.slice(),over:NG.over||null,players:P,next:teamTurn(),cards:NG.cards||null};
 }
-function teamSync(){if(TEAM&&TEAM.role==='host'){teamSend(teamState());nUI()}}
+function teamSync(){if(TEAM&&TEAM.role==='host'){if(NG&&!NSET&&NG.cards)cDealPlayers();teamSend(teamState());nUI()}}
 function arrowsSend(){if(TEAM&&NG)teamSend({t:'ar',gid:NG.id,a:ARROWS})}
 function arrowToggle(f,t){const i=ARROWS.findIndex(a=>a.f===f&&a.t===t);if(i>=0)ARROWS.splice(i,1);else ARROWS.push({f,t,o:myRole()});arrowsSend();nUI()}
 function arrowsClear(send){ARROWS=[];if(send)arrowsSend();if(MODE==='normal')nUI()}
@@ -1318,6 +1328,7 @@ function teamHostMsg(slot,d){
   if(d.t==='name'){TEAM.names[slot]=cleanName(d.name)||defName(slot);TEAM.pics[slot]=okPic(d.pic)?d.pic:'';teamSync();return}
   if(d.t==='ar'){arrowsFrom(d);return}
   if(!NG||NSET||NG.over||d.gid!==NG.id){teamSync();return}
+  if(d.t==='card'){cPlay(slot);return}
   if(d.t==='mv'){
     const m=typeof d.uci==='string'&&UCIRE.test(d.uci)?findUci(NG.legal,d.uci):null;
     if(m&&NG.turn===NG.you&&teamTurn()===slot){nsel=-1;ntg=[];closePromo();MOVER=slot;try{nCommit(m)}finally{MOVER=null}}else teamSync();
@@ -1383,7 +1394,7 @@ function teamGuestMsg(d){
   if(over&&!NG.over)NG.over=over;
   takeBy(d);nsel=-1;ntg=[];nUI();layout();setTimeout(preTick,50);
 }
-function takeBy(d){if(NG&&Array.isArray(d.by)&&d.by.length<=NG.mv.length+2)NG.by=d.by.map(x=>x==='host'||x==='bot'||SLOTS.includes(x)?x:'host')}
+function takeBy(d){if(NG&&!NSET){NG.cards=cClean(d.cards);cShow()}if(NG&&Array.isArray(d.by)&&d.by.length<=NG.mv.length+2)NG.by=d.by.map(x=>x==='host'||x==='bot'||SLOTS.includes(x)?x:'host')}
 function teamNameSend(){if(isGuest())teamSend({t:'name',name:myName(),pic:myPic()});else teamSync();teamUI()}
 /* a move made on this device */
 function nMine(m){
@@ -1425,15 +1436,16 @@ function teamUI(){
 const PICK={bot:5,col:'w'},NB0=startBoard(),BAV={};
 const npos=()=>({b:NG.b,turn:NG.turn,castle:NG.castle,ep:NG.ep});
 const nKey=()=>NG.b.map(p=>p?(p.c==='w'?p.t.toUpperCase():p.t):'.').join('')+NG.turn+(NG.castle.K?1:0)+(NG.castle.Q?1:0)+(NG.castle.k?1:0)+(NG.castle.q?1:0)+NG.ep;
-const nFlip=()=>NSET||!NG?PICK.col==='b':NG.you==='b';
+const nFlip=()=>{const f=NSET||!NG?PICK.col==='b':NG.you==='b';return NG&&!NSET&&NG.cards&&NG.cards.fx.flip&&!REVON?!f:f};
 function nNew(quiet){
   nTok++;sfCancel('bot');sfCancel('rev');sfCancel('pre');REV=null;REVON=false;
   const bot=BOTS[PICK.bot],you=PICK.col==='r'?(rnd()<.5?'w':'b'):PICK.col;
   ARROWS=[];adrag=null;
-  NG={id:Date.now(),bot,you,b:startBoard(),turn:'w',castle:{K:true,Q:true,k:true,q:true},ep:-1,half:0,san:[],uci:[],mv:[],hist:[],capW:[],capB:[],last:null,over:null,reps:{},ev:[],by:[]};
+  NG={id:Date.now(),bot,you,b:startBoard(),turn:'w',castle:{K:true,Q:true,k:true,q:true},ep:-1,half:0,san:[],uci:[],mv:[],hist:[],capW:[],capB:[],last:null,over:null,reps:{},ev:[],by:[],cards:null};
   NG.hist.push({b:NG.b,turn:'w',castle:NG.castle,ep:-1});NG.reps[nKey()]=1;
   NSET=false;nsel=-1;ntg=[];ndrag=null;nAn=[];resArm=0;$('end').hidden=true;$('evb').hidden=true;
   if(quiet)return nRefresh(true);
+  if(PICK.cards!==false&&!isGuest())cDeal();
   if(bot.sf&&MODE==='normal')sfBoot();
   nRefresh(true);nUI();layout();
   if(NG.turn!==NG.you)nScheduleBot();
@@ -1461,6 +1473,7 @@ function nCommit(m,quiet){
   if(!quiet){nAn=[{id:m.p.id,from:m.from,to:m.to}];if(m.castle)nAn.push({id:NG.b[m.rt].id,from:m.rf,to:m.rt});nAnT=performance.now()}
   const k=nKey();NG.reps[k]=(NG.reps[k]||0)+1;
   NG.by.push(p0.turn===NG.you?(MOVER||myRole()):'bot');
+  if(!quiet&&p0.turn===NG.you&&NG.cards&&!isGuest())cExpire();
   NG.uci.push(uciOf(m));
   NG.mv.push({from:m.from,to:m.to,pt:m.p.t,capt:m.cap?m.cap.t:null,promo:m.promo||null,uci:uciOf(m),forced:ms.length===1});
   NG.hist.push({b:NG.b,turn:NG.turn,castle:NG.castle,ep:NG.ep});
@@ -1477,12 +1490,15 @@ function nScheduleBot(){if(isGuest()){nUI();return}const tok=++nTok;sfCancel('pr
 async function nBotMove(tok){
   const bot=NG.bot,p=npos(),ms=NG.legal,t0=performance.now();if(!ms.length)return;
   let m=null;
-  const bs=bookMove(bot,NG.san,NG.turn);if(bs)m=findSan(p,ms,bs);
-  if(!m&&bot.sf&&SF.state!=='failed'){
-    try{const o=bot.sf,r=await sfGo({kind:'bot',moves:NG.uci.slice(),depth:o.depth,movetime:o.movetime,multipv:o.multipv});if(tok!==nTok)return;if(r.lines[0]&&r.lines[0].d>=12&&!NG.ev[NG.uci.length])NG.ev[NG.uci.length]=resFrom(p,r);m=sfChoose(bot,p,ms,r)}
+  cBotTurn();
+  const C=NG.cards,mode=C&&C.weak?'weak':C&&C.boost?'boost':null;if(mode){C.weak=C.boost=0;sfBoot();teamSync()}
+  const ub=mode?{...bot,sf:mode==='weak'?WEAK_SF:BOTS.find(b=>b.id==='max').sf,style:mode==='boost'?'best':bot.style}:bot;
+  const bs=mode?null:bookMove(bot,NG.san,NG.turn);if(bs)m=findSan(p,ms,bs);
+  if(!m&&ub.sf&&SF.state!=='failed'){
+    try{const o=ub.sf,r=await sfGo({kind:'bot',moves:NG.uci.slice(),depth:o.depth,movetime:o.movetime,multipv:o.multipv});if(tok!==nTok)return;if(r.lines[0]&&r.lines[0].d>=12&&!NG.ev[NG.uci.length])NG.ev[NG.uci.length]=resFrom(p,r);m=sfChoose(ub,p,ms,r)}
     catch(e){if(tok!==nTok)return}
   }
-  if(!m)m=bot.id==='pip'?pipPick(p,ms):bot.id==='bruno'?brunoPick(p,ms):fallbackPick(p,ms,bot);
+  if(!m)m=mode==='weak'||bot.id==='pip'?pipPick(p,ms):bot.id==='bruno'?brunoPick(p,ms):fallbackPick(p,ms,bot);
   const left=(bot.id==='max'?250:450+rnd()*650)-(performance.now()-t0);
   if(left>0)await new Promise(r=>setTimeout(r,left));
   if(tok!==nTok||MODE!=='normal'||!NG||NG.over||NG.turn===NG.you)return;
@@ -1495,6 +1511,174 @@ function nRestore(d){
   for(const u of d.uci){const m=findUci(NG.legal,u);if(!m||NG.over)break;nCommit(m,true)}
   if(d.over&&!NG.over)NG.over=d.over;
   if(Array.isArray(d.ev)&&d.ev.length<=NG.hist.length)NG.ev=d.ev.map(x=>x&&typeof x==='object'&&typeof x.wpW==='number'&&Array.isArray(x.pv)?x:null);
+}
+
+/* ---------- normal chess: power-up cards ---------- */
+const CARDS={
+  hint:{n:'Hint',d:'Shows the best move as a green arrow.',eng:1},
+  top3:{n:'Top Three',d:'Shows three strong moves as arrows, in random order.',eng:1},
+  radar:{n:'Threat Radar',d:'Rings your pieces that are attacked and not defended.'},
+  plan:{n:"Bot's Plan",d:'Shows what the bot wants to do next, as a red arrow.',eng:1},
+  scout:{n:'Scout',d:'Shades every square the bot attacks.'},
+  safe:{n:'Safe Steps',d:'This turn, move dots turn green (safe) or red (it can be taken).'},
+  glimpse:{n:'Eval Glimpse',d:'Tells you who is winning right now, and by how much.',eng:1},
+  tactic:{n:'Tactic Alert',d:'Tells you if one move here is much stronger than the rest (not which).',eng:1},
+  slow:{n:'Sleepy Bot',d:"The bot's next move is played at beginner strength."},
+  takeback:{n:'Take Back',d:"Undo your team's last move and the bot's reply. You move again."},
+  pass:{n:'Pass the Turn',d:'Skip your turn; the next teammate moves instead.'},
+  adapt:{n:'Adaptation Wheel',d:"Spin the wheel and adapt: ends the bot's card effects and blocks its cards for its next 3 moves."},
+  fog:{n:'Fog',d:"Hides the bot's last-move highlight.",bot:1},
+  nodots:{n:'Blind Spots',d:'Hides the move dots for a turn.',bot:1},
+  surge:{n:'Power Surge',d:'Its next move is at full Impossible strength.',bot:1},
+  jam:{n:'Jam',d:'No cards for your next 2 moves.',bot:1},
+  wipe:{n:'Arrow Wipe',d:'Clears all planning arrows.',bot:1},
+  flip:{n:'Topsy-Turvy',d:'Turns the board upside down for a turn.',bot:1},
+  lock:{n:'Pencil Snap',d:'No drawing arrows for a turn.',bot:1},
+  wheel:{n:'The Wheel Turns',d:'The bot adapts: your card effects end and its next move is at full strength.',bot:1}
+};
+const PCARDS=Object.keys(CARDS).filter(k=>!CARDS[k].bot),BCARDS=Object.keys(CARDS).filter(k=>CARDS[k].bot);
+const WEAK_SF={depth:3,multipv:6,tol:250,slip:.25,movetime:1500};
+let WHEEL=null,cSeen='';
+const cPick=a=>a.splice((rnd()*a.length)|0,1)[0];
+function cDeal(){
+  const b=BCARDS.slice(),bot=[cPick(b),cPick(b),cPick(b)];
+  NG.cards={hand:{},used:{},bot,botUsed:[],fx:{},msg:'',jam:0,shield:0,weak:0,boost:0,skip:0,seq:0,ev:null,busy:0};
+  cDealPlayers();
+}
+function cDealPlayers(){
+  const C=NG.cards,ids=TEAM&&!isGuest()?teamPlayers().map(p=>p.id):['host'],taken=Object.values(C.hand);
+  let pool=PCARDS.filter(k=>!taken.includes(k)&&(k!=='pass'||ids.length>1));
+  for(const id of ids)if(!C.hand[id]){if(!pool.length)pool=PCARDS.filter(k=>k!=='pass');C.hand[id]=cPick(pool)}
+}
+function cEvent(txt,key){const C=NG.cards;C.seq++;C.ev={seq:C.seq,txt,key:key||null};cShow()}
+function cShow(){
+  const C=NG&&NG.cards;if(!C||!C.ev||false)return;
+  const key=NG.id+':'+C.ev.seq;if(key===cSeen)return;cSeen=key;
+  say(4,3.7,C.ev.txt,'rgba(20,16,30,.85)','#e6c3ff',.24);
+  if(C.ev.key==='adapt'||C.ev.key==='wheel')WHEEL={t0:performance.now(),bot:C.ev.key==='wheel'};
+  try{SFX.check()}catch(_){}
+}
+function cExpire(){const C=NG.cards;C.fx={};C.msg='';if(C.jam>0)C.jam--}
+function fenOf(P){
+  let s='';const b=P.b;
+  for(let r=0;r<8;r++){let e=0;for(let f=0;f<8;f++){const p=b[r*8+f];if(!p){e++;continue}if(e){s+=e;e=0}s+=p.c==='w'?p.t.toUpperCase():p.t}if(e)s+=e;if(r<7)s+='/'}
+  const has=(i,c,t)=>b[i]&&b[i].c===c&&b[i].t===t,c=P.castle;
+  const cs=((c.K&&has(60,'w','k')&&has(63,'w','r'))?'K':'')+((c.Q&&has(60,'w','k')&&has(56,'w','r'))?'Q':'')+((c.k&&has(4,'b','k')&&has(7,'b','r'))?'k':'')+((c.q&&has(4,'b','k')&&has(0,'b','r'))?'q':'')||'-';
+  return `${s} ${P.turn} ${cs} ${P.ep>=0?'abcdefgh'[P.ep&7]+(8-(P.ep>>3)):'-'} 0 1`;
+}
+const uSq=u=>(8-+u[1])*8+'abcdefgh'.indexOf(u[0]);
+function cCanPlay(slot){ // null when allowed, else the reason
+  const C=NG&&NG.cards;if(!C||NSET)return'No cards this game';
+  const k=C.hand[slot];if(!k)return'You have no card';if(C.used[slot])return'Card already used';
+  if(NG.over)return'The game is over';if(C.busy)return'Wait a moment';
+  if(NG.turn!==NG.you||(TEAM&&teamTurn()!==slot))return'Not your turn';
+  if(C.jam>0)return'Jammed! No cards right now';
+  if(k==='pass'&&playerList().length<2)return'Pass needs a teammate';
+  if(k==='takeback'&&!(NG.by.length>=2&&NG.by[NG.by.length-1]==='bot'&&NG.by[NG.by.length-2]!=='bot'))return'Nothing to take back yet';
+  if(k==='plan'&&NG.check)return'Not while you are in check';
+  if(CARDS[k].eng&&SF.state==='failed')return'Stockfish did not load';
+  return null;
+}
+function cTap(){
+  const why=cCanPlay(myRole());if(why){say(4,3.7,why,null,'#ff9a2e',.22);try{SFX.deny()}catch(_){}return}
+  if(isGuest()){if(TEAM.conn&&TEAM.conn.open)teamSend({t:'card',gid:NG.id});return}
+  cPlay('host');
+}
+function nRewind(n){
+  const keep={id:NG.id,cards:NG.cards,by:NG.by.slice(0,-n),ev:NG.ev.slice(0,NG.uci.length-n+1),uci:NG.uci.slice(0,-n),ar:ARROWS},kp={bot:PICK.bot,col:PICK.col};
+  PICK.bot=BOTS.indexOf(NG.bot);PICK.col=NG.you;nNew(true);Object.assign(PICK,kp);
+  NG.id=keep.id;NG.cards=keep.cards;ARROWS=keep.ar;
+  for(const u of keep.uci){const m=findUci(NG.legal,u);if(!m||NG.over)break;nCommit(m,true)}
+  NG.by=keep.by;NG.ev=keep.ev;nsel=-1;ntg=[];nAn=[];
+}
+async function cPlay(slot){ // host only
+  if(cCanPlay(slot)){teamSync();return}
+  const C=NG.cards,k=C.hand[slot],who=nameOf(slot),gid=NG.id,ply=NG.uci.length,you=NG.you,them=opp(you),P=npos();
+  C.used[slot]=1;
+  const done=msg=>{if(msg)C.msg=msg;cEvent(`${TEAM?who+': ':''}${CARDS[k].n}!`,k);nUI();teamSync()};
+  if(CARDS[k].eng){
+    C.busy=1;nUI();teamSync();sfCancel('pre');sfBoot();
+    const o=k==='plan'?{fen:fenOf({...P,turn:them,ep:-1}),moves:[],depth:12,movetime:1500}:{moves:NG.uci.slice(),depth:k==='top3'||k==='tactic'?12:14,movetime:1800,multipv:k==='top3'?3:k==='tactic'?2:1};
+    let r=null;try{r=await sfGo({kind:'card',...o})}catch(_){}
+    if(!NG||NG.id!==gid||NG.uci.length!==ply)return;
+    C.busy=0;
+    if(!r||(!r.best&&k!=='glimpse')){C.used[slot]=0;C.msg='The engine could not answer. Your card was given back.';nUI();teamSync();return}
+    const L=r.lines;
+    if(k==='hint'){C.fx.arrows=[{f:uSq(r.best),t:uSq(r.best.slice(2)),c:'g'}];return done('Green arrow: the best move.')}
+    if(k==='top3'){const a=L.filter(x=>x&&x.pv&&x.pv[0]).slice(0,3).map(x=>x.pv[0]);for(let i=a.length-1;i>0;i--){const j=(rnd()*(i+1))|0;[a[i],a[j]]=[a[j],a[i]]}C.fx.arrows=a.map(u=>({f:uSq(u),t:uSq(u.slice(2)),c:'g'}));return done('Three strong moves. One of them is the best.')}
+    if(k==='plan'){C.fx.arrows=[{f:uSq(r.best),t:uSq(r.best.slice(2)),c:'r'}];return done(`Red arrow: what ${NG.bot.name} wants to play next.`)}
+    if(k==='glimpse'){const x=L[0]||{cp:0};let t;
+      if(x.mate!=null)t=x.mate>0?`Your team has a forced mate in ${x.mate}!`:`Danger: ${NG.bot.name} has a forced mate in ${-x.mate}.`;
+      else{const v=(x.cp||0)/100;t=Math.abs(v)<.4?`About even (${v>=0?'+':''}${v.toFixed(1)}).`:v>0?`Your team is ahead by +${v.toFixed(1)}.`:`${NG.bot.name} is ahead by +${(-v).toFixed(1)}.`}
+      return done(t)}
+    if(k==='tactic'){const a=L[0],b=L[1];
+      return done(a&&a.mate!=null&&a.mate>0?'There is a forced mate here. Look hard!':a&&b&&scoreOf(a)-scoreOf(b)>150?'One move here is much stronger than the rest. Find it!':'No hidden tactic here. Just play solid.')}
+  }
+  if(k==='radar'){const m=[];for(let i=0;i<64;i++){const p=P.b[i];if(p&&p.c===you&&p.t!=='k'&&attacked(P.b,i,them)&&!attacked(P.b,i,you))m.push(i)}C.fx.marks=m;return done(m.length?`${m.length} of your pieces ${m.length>1?'are':'is'} hanging (red rings).`:'None of your pieces are hanging right now.')}
+  if(k==='scout'){const m=[];for(let i=0;i<64;i++)if(attacked(P.b,i,them))m.push(i);C.fx.scout=m;return done('Red squares: everything the bot attacks.')}
+  if(k==='safe'){C.fx.safe=1;return done('Pick a piece: green dots are safe, red ones can be taken.')}
+  if(k==='slow'){C.weak=1;C.boost=0;return done(`${NG.bot.name} is sleepy: the next bot move will be weak.`)}
+  if(k==='pass'){C.skip++;C.fx={};return done(`${who} passed. ${nameOf(teamTurn())} moves instead.`)}
+  if(k==='takeback'){nRewind(2);C.skip++;C.fx={};done('Two moves taken back. Try again!');layout();preTick();return}
+  if(k==='adapt'){C.fx={};C.jam=0;C.boost=0;C.shield=3;return done(`Adapted! ${NG.bot.name}'s cards are blocked for the next 3 bot moves.`)}
+}
+function cBotTurn(){ // host: maybe play one of the bot's cards
+  const C=NG.cards;if(!C)return;
+  if(C.shield>0){C.shield--;return}
+  const left=C.bot.filter(k=>!C.botUsed.includes(k));
+  if(!left.length||NG.by.filter(x=>x!=='bot').length<3||rnd()>.3)return;
+  const k=left[(rnd()*left.length)|0];C.botUsed.push(k);
+  if(k==='fog')C.fx.fog=1;else if(k==='nodots')C.fx.nodots=1;else if(k==='surge'){C.boost=1;C.weak=0}else if(k==='jam')C.jam=2;
+  else if(k==='wipe'){ARROWS=[];arrowsSend()}else if(k==='flip')C.fx.flip=1;else if(k==='lock')C.fx.lock=1;
+  else if(k==='wheel'){C.fx={};C.weak=0;C.boost=1}
+  C.msg=`${NG.bot.name} played ${CARDS[k].n}: ${CARDS[k].d}`;
+  cEvent(`${NG.bot.name}: ${CARDS[k].n}!`,k);nUI();teamSync();
+}
+function cClean(c){
+  if(!c||typeof c!=='object')return null;
+  const K=k=>typeof k==='string'&&Object.prototype.hasOwnProperty.call(CARDS,k),sq=v=>Number.isInteger(v)&&v>=0&&v<64,num=v=>Number.isInteger(v)&&v>=0&&v<1e7?v:0;
+  const o={hand:{},used:{},bot:[],botUsed:[],fx:{},msg:typeof c.msg==='string'?c.msg.slice(0,200):'',jam:num(c.jam),shield:num(c.shield),weak:num(c.weak),boost:num(c.boost),skip:num(c.skip),seq:num(c.seq),ev:null,busy:num(c.busy)};
+  for(const id of['host',...SLOTS]){if(c.hand&&K(c.hand[id]))o.hand[id]=c.hand[id];if(c.used&&c.used[id])o.used[id]=1}
+  if(Array.isArray(c.bot))o.bot=c.bot.filter(K).slice(0,3);if(Array.isArray(c.botUsed))o.botUsed=c.botUsed.filter(K).slice(0,3);
+  const f=c.fx&&typeof c.fx==='object'?c.fx:{};
+  for(const x of['fog','nodots','flip','lock','safe'])if(f[x])o.fx[x]=1;
+  if(Array.isArray(f.arrows))o.fx.arrows=f.arrows.filter(a=>a&&sq(a.f)&&sq(a.t)).slice(0,5).map(a=>({f:a.f,t:a.t,c:a.c==='r'?'r':'g'}));
+  for(const x of['marks','scout'])if(Array.isArray(f[x]))o.fx[x]=f[x].filter(sq).slice(0,64);
+  if(c.ev&&typeof c.ev==='object'&&typeof c.ev.txt==='string')o.ev={seq:num(c.ev.seq),txt:c.ev.txt.slice(0,120),key:K(c.ev.key)?c.ev.key:null};
+  return o;
+}
+function cUI(live){
+  const C=live&&NG.cards;$('cards').hidden=!C;if(!C)return;
+  const me=myRole(),k=C.hand[me],used=!!C.used[me];
+  $('cdName').textContent=k?CARDS[k].n+(used?' (used)':''):'Waiting for a card…';
+  $('cdDesc').textContent=k?CARDS[k].d:'';$('cdMine').classList.toggle('used',used);
+  const why=cCanPlay(me),b=$('cdPlay');
+  b.disabled=!!why;b.textContent=used?'Used':C.busy?'Thinking…':C.jam>0&&!NG.over?'Jammed':'Play card';
+  $('cdMsg').textContent=C.msg||'';
+  const parts=[];
+  for(const p of playerList())if(p.id!==me&&C.hand[p.id])parts.push(`${p.name}: ${CARDS[C.hand[p.id]].n}${C.used[p.id]?' (used)':''}`);
+  const bl=3-C.botUsed.length;parts.push(`${NG.bot.name}: ${bl} card${bl===1?'':'s'} left`+(C.botUsed.length?` (played ${C.botUsed.map(x=>CARDS[x].n).join(', ')})`:''));
+  if(C.shield)parts.push(`Wheel shield: ${C.shield} bot move${C.shield>1?'s':''}`);
+  if(C.jam)parts.push(`Jammed for ${C.jam} more move${C.jam>1?'s':''}`);
+  $('cdOthers').textContent=parts.join(' · ');
+}
+function cDraw(S,q,X,Y){
+  const C=NG&&!NSET&&NG.cards;if(C&&!REVON){const F=C.fx;
+    if(F.scout){bx.fillStyle='rgba(229,57,79,.22)';for(const i of F.scout)bx.fillRect(X(i),Y(i),q,q)}
+    if(F.marks){bx.strokeStyle='rgba(229,57,79,.95)';bx.lineWidth=q*.07;for(const i of F.marks){bx.beginPath();bx.arc(X(i)+q/2,Y(i)+q/2,q*.44,0,TAU);bx.stroke()}}
+    if(F.arrows)for(const a of F.arrows)arrowN(X(a.f)+q/2,Y(a.f)+q/2,X(a.t)+q/2,Y(a.t)+q/2,q,a.c==='r'?'rgba(229,57,79,.85)':'rgba(111,200,62,.85)');
+  }
+  if(!WHEEL)return;
+  const t=(performance.now()-WHEEL.t0)/1000;if(t>2.4){WHEEL=null;return}
+  const a=Math.min(1,t/.25,(2.4-t)/.4),R=S*.27,cx=S/2,cy=S/2,sp=Math.min(1,t/1.3),rot=(1-(1-sp)**3)*(Math.PI*2+Math.PI/4);
+  bx.save();bx.globalAlpha=a;bx.fillStyle='rgba(10,8,16,.55)';bx.fillRect(0,0,S,S);
+  bx.translate(cx,cy);bx.rotate(rot);bx.strokeStyle=bx.fillStyle=WHEEL.bot?'#e5394f':'#e8c15a';bx.lineCap='round';
+  bx.lineWidth=R*.09;bx.beginPath();bx.arc(0,0,R*.78,0,TAU);bx.stroke();
+  bx.lineWidth=R*.05;bx.beginPath();bx.arc(0,0,R*.62,0,TAU);bx.stroke();
+  for(let i=0;i<8;i++){const an=i*Math.PI/4,c=Math.cos(an),s=Math.sin(an);bx.lineWidth=R*.07;bx.beginPath();bx.moveTo(c*R*.18,s*R*.18);bx.lineTo(c*R*1.02,s*R*1.02);bx.stroke();bx.beginPath();bx.arc(c*R*1.07,s*R*1.07,R*.1,0,TAU);bx.fill()}
+  bx.beginPath();bx.arc(0,0,R*.2,0,TAU);bx.fill();bx.fillStyle='rgba(10,8,16,.9)';bx.beginPath();bx.arc(0,0,R*.09,0,TAU);bx.fill();
+  bx.restore();
+  if(t>1.3){bx.save();bx.globalAlpha=Math.min(1,(t-1.3)/.2,(2.4-t)/.4);bx.font=`900 ${Math.round(q*.6)}px system-ui,sans-serif`;bx.textAlign='center';bx.textBaseline='middle';bx.lineWidth=q*.08;bx.strokeStyle='#111';bx.strokeText('ADAPTED',cx,cy+R*1.45);bx.fillStyle=WHEEL.bot?'#ff6b7d':'#ffd86b';bx.fillText('ADAPTED',cx,cy+R*1.45);bx.restore()}
 }
 
 /* ---------- normal chess: review ---------- */
@@ -1678,6 +1862,7 @@ function nUI(){
   const mv=$('nMoves'),atEnd=mv.scrollTop+mv.clientHeight>=mv.scrollHeight-4;mv.innerHTML=h;if(!REVON&&atEnd)mv.scrollTop=mv.scrollHeight;
   $('nEng').textContent=SF.state==='ready'?`Engine: ${SF.build} is ready.`:SF.state==='loading'?'Loading Stockfish…':SF.state==='failed'?`Stockfish could not load (${SF.why.join('; ')||'unknown reason'}). Pip and Bruno play as normal; the others use a simple built-in engine, and game review is off.`:'Stockfish loads when a bot needs it.';
   $('nRetry').hidden=SF.state!=='failed';
+  cUI(live);
   nRevUI();
 }
 function pickUI(){
@@ -1694,6 +1879,7 @@ function nDown(e){
   const v=sqAt(e);if(v<0)return;e.preventDefault();
   const sx=(v&7)+.5,sy=(v>>3)+.2;
   if(NSET||!NG){say(sx,sy+.2,'Press Play to start',null,'#ff9a2e',.22);return}
+  if(!REVON&&!nPromoP&&(e.button===2||ARMODE)&&NG.cards&&NG.cards.fx.lock){say(sx,sy,'Pencil snapped! No arrows this turn',null,'#ff9a2e',.2);return}
   if(!REVON&&!nPromoP&&(e.button===2||ARMODE)){const sq=nFlip()?63-v:v;nsel=-1;ntg=[];adrag={from:sq,to:sq,arm:e.button!==2};try{cv.setPointerCapture(e.pointerId)}catch(_){}return}
   if(NG.over||REVON||nPromoP)return;
   const sq=nFlip()?63-v:v,p=NG.b[sq];
@@ -1727,20 +1913,21 @@ function drawNormal(){
   const live=NG&&!NSET,rv=live&&REVON&&REV,k=rv?REV.view:-1,P=rv?NG.hist[k]:live?npos():null,b=P?P.b:NB0;
   let cl=null,mv=null;
   if(rv&&k>0){mv=NG.mv[k-1];cl=REV.cls[k-1];bx.globalAlpha=cl?.5:1;const col=cl?CL[cl].c:'rgba(255,255,51,.5)';tint(mv.from,col);tint(mv.to,col);bx.globalAlpha=1}
-  else if(live&&!rv&&NG.last){tint(NG.last.from,'rgba(255,255,51,.5)');tint(NG.last.to,'rgba(255,255,51,.5)')}
+  else if(live&&!rv&&NG.last&&!(NG.cards&&NG.cards.fx.fog)){tint(NG.last.from,'rgba(255,255,51,.5)');tint(NG.last.to,'rgba(255,255,51,.5)')}
   if(live&&!rv&&nsel>=0)tint(nsel,'rgba(255,255,51,.5)');
   if(P&&inCheck(P)){const kk=kingSq(P.b,P.turn);if(kk>=0){const cx=X(kk)+q/2,cy=Y(kk)+q/2,g=bx.createRadialGradient(cx,cy,0,cx,cy,q*.62);g.addColorStop(0,'rgba(229,57,79,.95)');g.addColorStop(1,'rgba(229,57,79,0)');bx.fillStyle=g;bx.fillRect(X(kk),Y(kk),q,q)}}
   if(live&&!rv&&ndrag&&ndrag.moved){const v=sqAt({clientX:ndrag.x,clientY:ndrag.y});if(v>=0){const h=fl?63-v:v;if(ntg.some(m=>m.to===h))tint(h,'rgba(255,255,255,.25)')}}
   bx.font=`700 ${Math.round(q*.19)}px system-ui,sans-serif`;
   for(let f=0;f<8;f++){bx.fillStyle=(7+f)%2?LIGHT:DARK;bx.textAlign='right';bx.textBaseline='bottom';bx.fillText((fl?'hgfedcba':'abcdefgh')[f],f*q+q-q*.06,S-q*.03)}
   for(let r=0;r<8;r++){bx.fillStyle=r%2?LIGHT:DARK;bx.textAlign='left';bx.textBaseline='top';bx.fillText(fl?r+1:8-r,q*.06,r*q+q*.04)}
-  if(live&&!rv){const seen=new Set();for(const m of ntg){if(seen.has(m.to))continue;seen.add(m.to);const cx=X(m.to)+q/2,cy=Y(m.to)+q/2;bx.fillStyle=bx.strokeStyle='rgba(0,0,0,.15)';bx.beginPath();if(m.cap){bx.lineWidth=q*.08;bx.arc(cx,cy,q*.44,0,TAU);bx.stroke()}else{bx.arc(cx,cy,q*.15,0,TAU);bx.fill()}}}
+  if(live&&!rv&&!(NG.cards&&NG.cards.fx.nodots)){const seen=new Set(),SAFE=NG.cards&&NG.cards.fx.safe;for(const m of ntg){if(seen.has(m.to))continue;seen.add(m.to);const cx=X(m.to)+q/2,cy=Y(m.to)+q/2;bx.fillStyle=bx.strokeStyle=SAFE?(attacked(make(npos(),m).b,m.to,opp(NG.you))?'rgba(229,57,79,.75)':'rgba(80,200,90,.8)'):'rgba(0,0,0,.15)';bx.beginPath();if(m.cap){bx.lineWidth=q*.08;bx.arc(cx,cy,q*.44,0,TAU);bx.stroke()}else{bx.arc(cx,cy,q*.15,0,TAU);bx.fill()}}}
   const at=rv?1:Math.min(1,(performance.now()-nAnT)/140),ease=1-(1-at)**3,am={};if(!rv)for(const a of nAn)am[a.id]=a;
   const late=[];
   for(let i=0;i<64;i++){const p=b[i];if(!p)continue;if(live&&!rv&&ndrag&&ndrag.moved&&ndrag.from===i)continue;
     const a=am[p.id];if(a&&at<1&&a.to===i){late.push([p,X(a.from)+(X(a.to)-X(a.from))*ease,Y(a.from)+(Y(a.to)-Y(a.from))*ease]);continue}
     bx.drawImage(SPR[p.c+p.t],X(i),Y(i),q,q)}
   for(const[p,x,y]of late)bx.drawImage(SPR[p.c+p.t],x,y,q,q);
+  if(live&&!rv)cDraw(S,q,X,Y);
   if(live){const c=i=>[X(i)+q/2,Y(i)+q/2];
     for(const a of ARROWS){const[x1,y1]=c(a.f),[x2,y2]=c(a.t);arrowN(x1,y1,x2,y2,q,PCOL[a.o]||PCOL.host)}
     if(adrag&&adrag.to!==adrag.from){const[x1,y1]=c(adrag.from),[x2,y2]=c(adrag.to);arrowN(x1,y1,x2,y2,q,(PCOL[myRole()]||PCOL.host).replace('.82','.5'))}}
@@ -1803,6 +1990,10 @@ $('tmFile').addEventListener('change',async()=>{const f=$('tmFile').files[0];$('
   try{const bm=await createImageBitmap(f),s=Math.min(bm.width,bm.height),k=document.createElement('canvas');k.width=k.height=96;
     k.getContext('2d').drawImage(bm,(bm.width-s)/2,(bm.height-s)/2,s,s,0,0,96,96);const u=k.toDataURL('image/jpeg',.82);
     if(okPic(u)){localStorage.setItem('wormchess:pfp',u);teamNameSend()}}catch(_){say(3.5,3.6,'Could not use that picture',null,'#ff9a2e',.22)}});
+$('cdPlay').addEventListener('click',cTap);
+try{PICK.cards=localStorage.getItem('wormchess:cards')!=='0'}catch(_){PICK.cards=true}
+function cModeUI(){document.querySelectorAll('[data-cards]').forEach(b=>b.setAttribute('aria-pressed',(b.dataset.cards==='1')===(PICK.cards!==false)));$('nModeTip').textContent=PICK.cards!==false?'Each player gets 1 random power-up card to play once. The bot gets 3 and may play them on you.':'Plain chess, no cards.'}
+document.querySelectorAll('[data-cards]').forEach(b=>b.addEventListener('click',()=>{PICK.cards=b.dataset.cards==='1';try{localStorage.setItem('wormchess:cards',PICK.cards?'1':'0')}catch(_){}cModeUI()}));cModeUI();
 $('nArrow').addEventListener('click',()=>{ARMODE=!ARMODE;nsel=-1;ntg=[];nUI()});
 $('nClear').addEventListener('click',()=>arrowsClear(true));
 $('nResign').addEventListener('click',()=>{
