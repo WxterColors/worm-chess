@@ -1241,7 +1241,7 @@ function teamPlayers(){ // host only: who is here, in turn order
 function teamTurn(){
   if(!TEAM)return'host';
   if(isGuest())return TEAM.next||'host';
-  if(!NG)return'host';let n=(NG.cards&&NG.cards.skip)||0;for(let i=0;i<NG.mv.length;i++)if(NG.hist[i].turn===NG.you)n++;
+  if(!NG)return'host';let n=0;for(let i=0;i<NG.mv.length;i++)if(NG.hist[i].turn===NG.you)n++;
   const P=teamPlayers();return P[n%P.length].id;
 }
 const myTurn=()=>!!(NG&&NG.turn===NG.you&&(!TEAM||teamTurn()===myRole()));
@@ -1491,14 +1491,14 @@ async function nBotMove(tok){
   const bot=NG.bot,p=npos(),ms=NG.legal,t0=performance.now();if(!ms.length)return;
   let m=null;
   cBotTurn();
-  const C=NG.cards,mode=C&&C.weak?'weak':C&&C.boost?'boost':null;if(mode){C.weak=C.boost=0;sfBoot();teamSync()}
-  const ub=mode?{...bot,sf:mode==='weak'?WEAK_SF:BOTS.find(b=>b.id==='max').sf,style:mode==='boost'?'best':bot.style}:bot;
+  const C=NG.cards,mode=C&&C.boost?'boost':null;if(mode){C.boost=0;sfBoot();teamSync()}
+  const ub=mode?{...bot,sf:BOTS.find(b=>b.id==='max').sf,style:'best'}:bot;
   const bs=mode?null:bookMove(bot,NG.san,NG.turn);if(bs)m=findSan(p,ms,bs);
   if(!m&&ub.sf&&SF.state!=='failed'){
     try{const o=ub.sf,r=await sfGo({kind:'bot',moves:NG.uci.slice(),depth:o.depth,movetime:o.movetime,multipv:o.multipv});if(tok!==nTok)return;if(r.lines[0]&&r.lines[0].d>=12&&!NG.ev[NG.uci.length])NG.ev[NG.uci.length]=resFrom(p,r);m=sfChoose(ub,p,ms,r)}
     catch(e){if(tok!==nTok)return}
   }
-  if(!m)m=mode==='weak'||bot.id==='pip'?pipPick(p,ms):bot.id==='bruno'?brunoPick(p,ms):fallbackPick(p,ms,bot);
+  if(!m)m=bot.id==='pip'?pipPick(p,ms):bot.id==='bruno'?brunoPick(p,ms):fallbackPick(p,ms,bot);
   const left=(bot.id==='max'?250:450+rnd()*650)-(performance.now()-t0);
   if(left>0)await new Promise(r=>setTimeout(r,left));
   if(tok!==nTok||MODE!=='normal'||!NG||NG.over||NG.turn===NG.you)return;
@@ -1515,44 +1515,44 @@ function nRestore(d){
 
 /* ---------- normal chess: power-up cards ---------- */
 const CARDS={
-  hint:{n:'Hint',d:'Shows the best move as a green arrow.',eng:1},
-  top3:{n:'Top Three',d:'Shows three strong moves as arrows, in random order.',eng:1},
-  radar:{n:'Threat Radar',d:'Rings your pieces that are attacked and not defended.'},
-  plan:{n:"Bot's Plan",d:'Shows what the bot wants to do next, as a red arrow.',eng:1},
-  scout:{n:'Scout',d:'Shades every square the bot attacks.'},
-  safe:{n:'Safe Steps',d:'This turn, move dots turn green (safe) or red (it can be taken).'},
-  glimpse:{n:'Eval Glimpse',d:'Tells you who is winning right now, and by how much.',eng:1},
-  tactic:{n:'Tactic Alert',d:'Tells you if one move here is much stronger than the rest (not which).',eng:1},
-  slow:{n:'Sleepy Bot',d:"The bot's next move is played at beginner strength."},
-  takeback:{n:'Take Back',d:"Undo your team's last move and the bot's reply. You move again."},
-  pass:{n:'Pass the Turn',d:'Skip your turn; the next teammate moves instead.'},
-  adapt:{n:'Adaptation Wheel',d:"Spin the wheel and adapt: ends the bot's card effects and blocks its cards for its next 3 moves."},
+  oracle:{n:'Oracle',d:'A green arrow shows the single best move.',c:'#6fc83e',eng:1},
+  cross:{n:'Crossroads',d:'Three strong moves appear. Only one of them is the best. Trust your gut.',c:'#3fb6a8',eng:1},
+  crystal:{n:'Crystal Ball',d:"See 3 moves ahead: your best move (1), the bot's best reply (2) and your follow-up (3).",c:'#8f7bff',eng:1},
+  mind:{n:'Mind Reader',d:'A red arrow shows what the bot is plotting next.',c:'#e5394f',eng:1},
+  golden:{n:'Golden Square',d:'The square the best move lands on glows gold. Which piece goes there?',c:'#e8c15a',eng:1},
+  chosen:{n:'Chosen Piece',d:'The piece with the best move glows gold. Where does it go?',c:'#f0a03c',eng:1},
+  battle:{n:'Battle Map',d:"Tints every square by who controls it: blue is yours, red is the bot's.",c:'#4a96ff'},
+  loose:{n:'Loose Pieces',d:'Gold rings: bot pieces with no defender. Red rings: your pieces that can be taken for free.',c:'#d4a72c'},
+  mine:{n:'Minefield',d:'This turn your move dots turn green (safe square) or red (the bot can take you there).',c:'#52c46a'},
+  hunt:{n:'King Hunt',d:"Maps the bot king's escape squares (gold) and the squares around it you already hit (red).",c:'#c0283f'},
+  sense:{n:'Sixth Sense',d:'Feel whether a tactic is hiding in this position, and get one clue about it.',c:'#b48be0',eng:1},
+  scales:{n:'Scales',d:'Weighs the position: who is winning, and by how much.',c:'#9aa0a6',eng:1},
+  adapt:{n:'Adaptation Wheel',d:"The wheel spins and you adapt: see the bot's threat (red) and your best answer (green), shake off its card effects, and block its cards for its next 3 moves.",c:'#e8c15a',eng:1},
   fog:{n:'Fog',d:"Hides the bot's last-move highlight.",bot:1},
   nodots:{n:'Blind Spots',d:'Hides the move dots for a turn.',bot:1},
   surge:{n:'Power Surge',d:'Its next move is at full Impossible strength.',bot:1},
   jam:{n:'Jam',d:'No cards for your next 2 moves.',bot:1},
-  wipe:{n:'Arrow Wipe',d:'Clears all planning arrows.',bot:1},
   flip:{n:'Topsy-Turvy',d:'Turns the board upside down for a turn.',bot:1},
   lock:{n:'Pencil Snap',d:'No drawing arrows for a turn.',bot:1},
   wheel:{n:'The Wheel Turns',d:'The bot adapts: your card effects end and its next move is at full strength.',bot:1}
 };
 const PCARDS=Object.keys(CARDS).filter(k=>!CARDS[k].bot),BCARDS=Object.keys(CARDS).filter(k=>CARDS[k].bot);
-const WEAK_SF={depth:3,multipv:6,tol:250,slip:.25,movetime:1500};
+const PNAME={p:'pawn',n:'knight',b:'bishop',r:'rook',q:'queen',k:'king'};
 let WHEEL=null,cSeen='';
 const cPick=a=>a.splice((rnd()*a.length)|0,1)[0];
 function cDeal(){
   const b=BCARDS.slice(),bot=[cPick(b),cPick(b),cPick(b)];
-  NG.cards={hand:{},used:{},bot,botUsed:[],fx:{},msg:'',jam:0,shield:0,weak:0,boost:0,skip:0,seq:0,ev:null,busy:0};
+  NG.cards={hand:{},used:{},bot,botUsed:[],fx:{},msg:'',jam:0,shield:0,boost:0,seq:0,ev:null,busy:0};
   cDealPlayers();
 }
 function cDealPlayers(){
   const C=NG.cards,ids=TEAM&&!isGuest()?teamPlayers().map(p=>p.id):['host'],taken=Object.values(C.hand);
-  let pool=PCARDS.filter(k=>!taken.includes(k)&&(k!=='pass'||ids.length>1));
-  for(const id of ids)if(!C.hand[id]){if(!pool.length)pool=PCARDS.filter(k=>k!=='pass');C.hand[id]=cPick(pool)}
+  let pool=PCARDS.filter(k=>!taken.includes(k));
+  for(const id of ids)if(!C.hand[id]){if(!pool.length)pool=PCARDS.slice();C.hand[id]=cPick(pool)}
 }
 function cEvent(txt,key){const C=NG.cards;C.seq++;C.ev={seq:C.seq,txt,key:key||null};cShow()}
 function cShow(){
-  const C=NG&&NG.cards;if(!C||!C.ev||false)return;
+  const C=NG&&NG.cards;if(!C||!C.ev)return;
   const key=NG.id+':'+C.ev.seq;if(key===cSeen)return;cSeen=key;
   say(4,3.7,C.ev.txt,'rgba(20,16,30,.85)','#e6c3ff',.24);
   if(C.ev.key==='adapt'||C.ev.key==='wheel')WHEEL={t0:performance.now(),bot:C.ev.key==='wheel'};
@@ -1567,15 +1567,23 @@ function fenOf(P){
   return `${s} ${P.turn} ${cs} ${P.ep>=0?'abcdefgh'[P.ep&7]+(8-(P.ep>>3)):'-'} 0 1`;
 }
 const uSq=u=>(8-+u[1])*8+'abcdefgh'.indexOf(u[0]);
+function attackCount(b,col){ // how many pieces of col hit each square
+  const m=new Array(64).fill(0),add=(r,f)=>{if(r>=0&&r<8&&f>=0&&f<8)m[r*8+f]++};
+  for(let i=0;i<64;i++){const p=b[i];if(!p||p.c!==col)continue;const r=i>>3,f=i&7;
+    if(p.t==='p'){const d=col==='w'?-1:1;add(r+d,f-1);add(r+d,f+1)}
+    else if(p.t==='n')for(const[a,c]of[[1,2],[2,1],[-1,2],[-2,1],[1,-2],[2,-1],[-1,-2],[-2,-1]])add(r+a,f+c);
+    else if(p.t==='k'){for(let a=-1;a<=1;a++)for(let c=-1;c<=1;c++)if(a||c)add(r+a,f+c)}
+    else{const D=p.t==='b'?[[1,1],[1,-1],[-1,1],[-1,-1]]:p.t==='r'?[[1,0],[-1,0],[0,1],[0,-1]]:[[1,1],[1,-1],[-1,1],[-1,-1],[1,0],[-1,0],[0,1],[0,-1]];
+      for(const[a,c]of D){let y=r+a,x=f+c;while(y>=0&&y<8&&x>=0&&x<8){m[y*8+x]++;if(b[y*8+x])break;y+=a;x+=c}}}}
+  return m;
+}
 function cCanPlay(slot){ // null when allowed, else the reason
   const C=NG&&NG.cards;if(!C||NSET)return'No cards this game';
   const k=C.hand[slot];if(!k)return'You have no card';if(C.used[slot])return'Card already used';
   if(NG.over)return'The game is over';if(C.busy)return'Wait a moment';
   if(NG.turn!==NG.you||(TEAM&&teamTurn()!==slot))return'Not your turn';
   if(C.jam>0)return'Jammed! No cards right now';
-  if(k==='pass'&&playerList().length<2)return'Pass needs a teammate';
-  if(k==='takeback'&&!(NG.by.length>=2&&NG.by[NG.by.length-1]==='bot'&&NG.by[NG.by.length-2]!=='bot'))return'Nothing to take back yet';
-  if(k==='plan'&&NG.check)return'Not while you are in check';
+  if(k==='mind'&&NG.check)return'Not while you are in check';
   if(CARDS[k].eng&&SF.state==='failed')return'Stockfish did not load';
   return null;
 }
@@ -1584,43 +1592,51 @@ function cTap(){
   if(isGuest()){if(TEAM.conn&&TEAM.conn.open)teamSend({t:'card',gid:NG.id});return}
   cPlay('host');
 }
-function nRewind(n){
-  const keep={id:NG.id,cards:NG.cards,by:NG.by.slice(0,-n),ev:NG.ev.slice(0,NG.uci.length-n+1),uci:NG.uci.slice(0,-n),ar:ARROWS},kp={bot:PICK.bot,col:PICK.col};
-  PICK.bot=BOTS.indexOf(NG.bot);PICK.col=NG.you;nNew(true);Object.assign(PICK,kp);
-  NG.id=keep.id;NG.cards=keep.cards;ARROWS=keep.ar;
-  for(const u of keep.uci){const m=findUci(NG.legal,u);if(!m||NG.over)break;nCommit(m,true)}
-  NG.by=keep.by;NG.ev=keep.ev;nsel=-1;ntg=[];nAn=[];
-}
 async function cPlay(slot){ // host only
   if(cCanPlay(slot)){teamSync();return}
-  const C=NG.cards,k=C.hand[slot],who=nameOf(slot),gid=NG.id,ply=NG.uci.length,you=NG.you,them=opp(you),P=npos();
+  const C=NG.cards,k=C.hand[slot],who=nameOf(slot),gid=NG.id,ply=NG.uci.length,you=NG.you,them=opp(you),P=npos(),bn=NG.bot.name;
   C.used[slot]=1;
   const done=msg=>{if(msg)C.msg=msg;cEvent(`${TEAM?who+': ':''}${CARDS[k].n}!`,k);nUI();teamSync()};
+  const ar=(u,c,n)=>({f:uSq(u),t:uSq(u.slice(2)),c,...(n?{n}:{})});
   if(CARDS[k].eng){
     C.busy=1;nUI();teamSync();sfCancel('pre');sfBoot();
-    const o=k==='plan'?{fen:fenOf({...P,turn:them,ep:-1}),moves:[],depth:12,movetime:1500}:{moves:NG.uci.slice(),depth:k==='top3'||k==='tactic'?12:14,movetime:1800,multipv:k==='top3'?3:k==='tactic'?2:1};
-    let r=null;try{r=await sfGo({kind:'card',...o})}catch(_){}
+    const go=async o=>{try{return await sfGo({kind:'card',moves:[],...o})}catch(_){return null}};
+    const best=o=>go({moves:NG.uci.slice(),depth:14,movetime:1800,...o});
+    const threat=()=>go({fen:fenOf({...P,turn:them,ep:-1}),depth:12,movetime:1500});
+    let r=null,r2=null;
+    if(k==='mind')r=await threat();
+    else if(k==='adapt'){if(!NG.check)r2=await threat();if(NG&&NG.id===gid)r=await best({})}
+    else r=await best(k==='cross'?{depth:12,multipv:3}:k==='sense'?{multipv:2}:k==='crystal'?{depth:15,movetime:2200}:{});
     if(!NG||NG.id!==gid||NG.uci.length!==ply)return;
     C.busy=0;
-    if(!r||(!r.best&&k!=='glimpse')){C.used[slot]=0;C.msg='The engine could not answer. Your card was given back.';nUI();teamSync();return}
-    const L=r.lines;
-    if(k==='hint'){C.fx.arrows=[{f:uSq(r.best),t:uSq(r.best.slice(2)),c:'g'}];return done('Green arrow: the best move.')}
-    if(k==='top3'){const a=L.filter(x=>x&&x.pv&&x.pv[0]).slice(0,3).map(x=>x.pv[0]);for(let i=a.length-1;i>0;i--){const j=(rnd()*(i+1))|0;[a[i],a[j]]=[a[j],a[i]]}C.fx.arrows=a.map(u=>({f:uSq(u),t:uSq(u.slice(2)),c:'g'}));return done('Three strong moves. One of them is the best.')}
-    if(k==='plan'){C.fx.arrows=[{f:uSq(r.best),t:uSq(r.best.slice(2)),c:'r'}];return done(`Red arrow: what ${NG.bot.name} wants to play next.`)}
-    if(k==='glimpse'){const x=L[0]||{cp:0};let t;
-      if(x.mate!=null)t=x.mate>0?`Your team has a forced mate in ${x.mate}!`:`Danger: ${NG.bot.name} has a forced mate in ${-x.mate}.`;
-      else{const v=(x.cp||0)/100;t=Math.abs(v)<.4?`About even (${v>=0?'+':''}${v.toFixed(1)}).`:v>0?`Your team is ahead by +${v.toFixed(1)}.`:`${NG.bot.name} is ahead by +${(-v).toFixed(1)}.`}
+    if(!r||(!r.best&&k!=='scales')){C.used[slot]=0;C.msg='The engine could not answer. Your card was given back.';nUI();teamSync();return}
+    const L=r.lines,bm=findUci(NG.legal,r.best||'');
+    if(k==='oracle'){C.fx.arrows=[ar(r.best,'g')];return done('Green arrow: the best move.')}
+    if(k==='cross'){const a=L.filter(x=>x&&x.pv&&x.pv[0]).slice(0,3).map(x=>x.pv[0]);for(let i=a.length-1;i>0;i--){const j=(rnd()*(i+1))|0;[a[i],a[j]]=[a[j],a[i]]}C.fx.arrows=a.map(u=>ar(u,'g'));return done(a.length>1?`${a.length} strong moves. Only one of them is the best.`:'Only one good move here, and that is it.')}
+    if(k==='crystal'){const pv=((L[0]&&L[0].pv)||[r.best]).slice(0,3);C.fx.arrows=pv.map((u,i)=>ar(u,i===1?'r':'g',i+1));return done(pv.length>2?`The future: 1 your move, 2 ${bn}'s best reply, 3 your follow-up.`:'The future is short: this line ends the game.')}
+    if(k==='mind'){C.fx.arrows=[ar(r.best,'r')];return done(`Red arrow: what ${bn} is plotting next.`)}
+    if(k==='golden'){C.fx.glow=[uSq(r.best.slice(2))];return done('The best move lands on the glowing square. Find the piece!')}
+    if(k==='chosen'){C.fx.glow=[uSq(r.best)];return done('This piece has the best move. Find where it goes!')}
+    if(k==='scales'){const x=L[0]||{cp:0};let t;
+      if(x.mate!=null)t=x.mate>0?`Your team has a forced mate in ${x.mate}!`:`Danger: ${bn} has a forced mate in ${-x.mate}.`;
+      else{const v=(x.cp||0)/100;t=Math.abs(v)<.4?`Balanced (${v>=0?'+':''}${v.toFixed(1)}). Anyone's game.`:v>0?`Your team is ahead by +${v.toFixed(1)}.`:`${bn} is ahead by +${(-v).toFixed(1)}.`}
       return done(t)}
-    if(k==='tactic'){const a=L[0],b=L[1];
-      return done(a&&a.mate!=null&&a.mate>0?'There is a forced mate here. Look hard!':a&&b&&scoreOf(a)-scoreOf(b)>150?'One move here is much stronger than the rest. Find it!':'No hidden tactic here. Just play solid.')}
+    if(k==='sense'){const a=L[0],b=L[1],n=bm?make(P,bm):null,chk=n&&inCheck({b:n.b,turn:them,castle:n.castle,ep:n.ep});
+      const clue=!bm?'':chk?'it starts with a check.':bm.cap?`it starts by taking a ${PNAME[bm.cap.t]}.`:`it is a quiet ${PNAME[bm.p.t]} move.`;
+      return done(a&&a.mate!=null&&a.mate>0?`A forced mate is hiding here! Clue: ${clue}`:a&&b&&scoreOf(a)-scoreOf(b)>150?`A tactic is hiding here! Clue: ${clue}`:a&&!b?`Only one move works here. Clue: ${clue}`:'Nothing sharp here. Improve your worst piece.')}
+    if(k==='adapt'){C.fx={arrows:[...(r2&&r2.best?[ar(r2.best,'r')]:[]),ar(r.best,'g')]};C.jam=0;C.boost=0;C.shield=3;
+      return done(`Adapted! ${r2&&r2.best?'Red: the threat. ':''}Green: your best answer. ${bn}'s cards are blocked for the next 3 bot moves.`)}
   }
-  if(k==='radar'){const m=[];for(let i=0;i<64;i++){const p=P.b[i];if(p&&p.c===you&&p.t!=='k'&&attacked(P.b,i,them)&&!attacked(P.b,i,you))m.push(i)}C.fx.marks=m;return done(m.length?`${m.length} of your pieces ${m.length>1?'are':'is'} hanging (red rings).`:'None of your pieces are hanging right now.')}
-  if(k==='scout'){const m=[];for(let i=0;i<64;i++)if(attacked(P.b,i,them))m.push(i);C.fx.scout=m;return done('Red squares: everything the bot attacks.')}
-  if(k==='safe'){C.fx.safe=1;return done('Pick a piece: green dots are safe, red ones can be taken.')}
-  if(k==='slow'){C.weak=1;C.boost=0;return done(`${NG.bot.name} is sleepy: the next bot move will be weak.`)}
-  if(k==='pass'){C.skip++;C.fx={};return done(`${who} passed. ${nameOf(teamTurn())} moves instead.`)}
-  if(k==='takeback'){nRewind(2);C.skip++;C.fx={};done('Two moves taken back. Try again!');layout();preTick();return}
-  if(k==='adapt'){C.fx={};C.jam=0;C.boost=0;C.shield=3;return done(`Adapted! ${NG.bot.name}'s cards are blocked for the next 3 bot moves.`)}
+  if(k==='battle'){const A=attackCount(P.b,you),B=attackCount(P.b,them),h=A.map((v,i)=>Math.max(-4,Math.min(4,v-B[i])));C.fx.heat=h;
+    const mine=h.filter(v=>v>0).length,theirs=h.filter(v=>v<0).length;return done(`You control ${mine} squares, ${bn} controls ${theirs}.`)}
+  if(k==='loose'){const red=[],gold=[];for(let i=0;i<64;i++){const p=P.b[i];if(!p||p.t==='k')continue;
+      if(p.c===you&&attacked(P.b,i,them)&&!attacked(P.b,i,you))red.push(i);if(p.c===them&&!attacked(P.b,i,them))gold.push(i)}
+    C.fx.marks=red;C.fx.gold=gold;return done(`${gold.length} loose bot piece${gold.length===1?'':'s'} (gold). ${red.length?red.length+' of yours in danger (red).':'None of yours are in danger.'}`)}
+  if(k==='mine'){C.fx.safe=1;return done('Pick a piece: green dots are safe, red ones can be taken.')}
+  if(k==='hunt'){const ks=kingSq(P.b,them),b2=P.b.slice();b2[ks]=null;const esc=[],hit=[];
+    for(let a=-1;a<=1;a++)for(let c=-1;c<=1;c++){if(!a&&!c)continue;const y=(ks>>3)+a,x=(ks&7)+c;if(y<0||y>7||x<0||x>7)continue;const s=y*8+x;
+      if(attacked(b2,s,you))hit.push(s);else if(!(P.b[s]&&P.b[s].c===them))esc.push(s)}
+    C.fx.tintG=esc;C.fx.tintR=hit;return done(`The bot king has ${esc.length} escape square${esc.length===1?'':'s'}. You hit ${hit.length} around it.${esc.length===0?' It is trapped: look for a check!':''}`)}
 }
 function cBotTurn(){ // host: maybe play one of the bot's cards
   const C=NG.cards;if(!C)return;
@@ -1628,30 +1644,31 @@ function cBotTurn(){ // host: maybe play one of the bot's cards
   const left=C.bot.filter(k=>!C.botUsed.includes(k));
   if(!left.length||NG.by.filter(x=>x!=='bot').length<3||rnd()>.3)return;
   const k=left[(rnd()*left.length)|0];C.botUsed.push(k);
-  if(k==='fog')C.fx.fog=1;else if(k==='nodots')C.fx.nodots=1;else if(k==='surge'){C.boost=1;C.weak=0}else if(k==='jam')C.jam=2;
-  else if(k==='wipe'){ARROWS=[];arrowsSend()}else if(k==='flip')C.fx.flip=1;else if(k==='lock')C.fx.lock=1;
-  else if(k==='wheel'){C.fx={};C.weak=0;C.boost=1}
+  if(k==='fog')C.fx.fog=1;else if(k==='nodots')C.fx.nodots=1;else if(k==='surge')C.boost=1;else if(k==='jam')C.jam=2;
+  else if(k==='flip')C.fx.flip=1;else if(k==='lock')C.fx.lock=1;else if(k==='wheel'){C.fx={};C.boost=1}
   C.msg=`${NG.bot.name} played ${CARDS[k].n}: ${CARDS[k].d}`;
   cEvent(`${NG.bot.name}: ${CARDS[k].n}!`,k);nUI();teamSync();
 }
 function cClean(c){
   if(!c||typeof c!=='object')return null;
   const K=k=>typeof k==='string'&&Object.prototype.hasOwnProperty.call(CARDS,k),sq=v=>Number.isInteger(v)&&v>=0&&v<64,num=v=>Number.isInteger(v)&&v>=0&&v<1e7?v:0;
-  const o={hand:{},used:{},bot:[],botUsed:[],fx:{},msg:typeof c.msg==='string'?c.msg.slice(0,200):'',jam:num(c.jam),shield:num(c.shield),weak:num(c.weak),boost:num(c.boost),skip:num(c.skip),seq:num(c.seq),ev:null,busy:num(c.busy)};
+  const o={hand:{},used:{},bot:[],botUsed:[],fx:{},msg:typeof c.msg==='string'?c.msg.slice(0,220):'',jam:num(c.jam),shield:num(c.shield),boost:num(c.boost),seq:num(c.seq),ev:null,busy:num(c.busy)};
   for(const id of['host',...SLOTS]){if(c.hand&&K(c.hand[id]))o.hand[id]=c.hand[id];if(c.used&&c.used[id])o.used[id]=1}
   if(Array.isArray(c.bot))o.bot=c.bot.filter(K).slice(0,3);if(Array.isArray(c.botUsed))o.botUsed=c.botUsed.filter(K).slice(0,3);
   const f=c.fx&&typeof c.fx==='object'?c.fx:{};
   for(const x of['fog','nodots','flip','lock','safe'])if(f[x])o.fx[x]=1;
-  if(Array.isArray(f.arrows))o.fx.arrows=f.arrows.filter(a=>a&&sq(a.f)&&sq(a.t)).slice(0,5).map(a=>({f:a.f,t:a.t,c:a.c==='r'?'r':'g'}));
-  for(const x of['marks','scout'])if(Array.isArray(f[x]))o.fx[x]=f[x].filter(sq).slice(0,64);
+  if(Array.isArray(f.arrows))o.fx.arrows=f.arrows.filter(a=>a&&sq(a.f)&&sq(a.t)).slice(0,5).map(a=>({f:a.f,t:a.t,c:a.c==='r'?'r':'g',...([1,2,3].includes(a.n)?{n:a.n}:{})}));
+  for(const x of['marks','gold','glow','tintG','tintR'])if(Array.isArray(f[x]))o.fx[x]=f[x].filter(sq).slice(0,64);
+  if(Array.isArray(f.heat)&&f.heat.length===64)o.fx.heat=f.heat.map(v=>Number.isInteger(v)?Math.max(-4,Math.min(4,v)):0);
   if(c.ev&&typeof c.ev==='object'&&typeof c.ev.txt==='string')o.ev={seq:num(c.ev.seq),txt:c.ev.txt.slice(0,120),key:K(c.ev.key)?c.ev.key:null};
   return o;
 }
 function cUI(live){
   const C=live&&NG.cards;$('cards').hidden=!C;if(!C)return;
-  const me=myRole(),k=C.hand[me],used=!!C.used[me];
+  const me=myRole(),k=C.hand[me],used=!!C.used[me],box=$('cdMine');
   $('cdName').textContent=k?CARDS[k].n+(used?' (used)':''):'Waiting for a card…';
-  $('cdDesc').textContent=k?CARDS[k].d:'';$('cdMine').classList.toggle('used',used);
+  $('cdDesc').textContent=k?CARDS[k].d:'';box.classList.toggle('used',used);
+  box.style.borderColor=k?CARDS[k].c:'';$('cdName').style.color=k?CARDS[k].c:'';
   const why=cCanPlay(me),b=$('cdPlay');
   b.disabled=!!why;b.textContent=used?'Used':C.busy?'Thinking…':C.jam>0&&!NG.over?'Jammed':'Play card';
   $('cdMsg').textContent=C.msg||'';
@@ -1662,11 +1679,19 @@ function cUI(live){
   if(C.jam)parts.push(`Jammed for ${C.jam} more move${C.jam>1?'s':''}`);
   $('cdOthers').textContent=parts.join(' · ');
 }
+function cUnder(q,X,Y){ // card overlays drawn under the pieces
+  const C=NG&&!NSET&&!REVON&&NG.cards;if(!C)return;const F=C.fx;
+  if(F.heat)for(let i=0;i<64;i++){const v=F.heat[i];if(!v)continue;bx.fillStyle=v>0?`rgba(70,150,255,${.13+.09*v})`:`rgba(229,57,79,${.13-.09*v})`;bx.fillRect(X(i),Y(i),q,q)}
+  if(F.tintR){bx.fillStyle='rgba(229,57,79,.5)';for(const i of F.tintR)bx.fillRect(X(i),Y(i),q,q)}
+  if(F.tintG){bx.fillStyle='rgba(240,200,60,.55)';for(const i of F.tintG)bx.fillRect(X(i),Y(i),q,q)}
+  if(F.glow){const p=.55+.25*Math.sin(performance.now()/220);for(const i of F.glow){const cx=X(i)+q/2,cy=Y(i)+q/2,g=bx.createRadialGradient(cx,cy,0,cx,cy,q*.75);bx.fillStyle='rgba(255,200,40,.45)';bx.fillRect(X(i),Y(i),q,q);g.addColorStop(0,`rgba(255,240,150,${p+.2})`);g.addColorStop(1,'rgba(255,215,80,0)');bx.fillStyle=g;bx.fillRect(X(i),Y(i),q,q);bx.strokeStyle='rgba(255,215,80,.95)';bx.lineWidth=q*.06;bx.strokeRect(X(i)+q*.03,Y(i)+q*.03,q*.94,q*.94)}}
+}
 function cDraw(S,q,X,Y){
   const C=NG&&!NSET&&NG.cards;if(C&&!REVON){const F=C.fx;
-    if(F.scout){bx.fillStyle='rgba(229,57,79,.22)';for(const i of F.scout)bx.fillRect(X(i),Y(i),q,q)}
-    if(F.marks){bx.strokeStyle='rgba(229,57,79,.95)';bx.lineWidth=q*.07;for(const i of F.marks){bx.beginPath();bx.arc(X(i)+q/2,Y(i)+q/2,q*.44,0,TAU);bx.stroke()}}
-    if(F.arrows)for(const a of F.arrows)arrowN(X(a.f)+q/2,Y(a.f)+q/2,X(a.t)+q/2,Y(a.t)+q/2,q,a.c==='r'?'rgba(229,57,79,.85)':'rgba(111,200,62,.85)');
+    const ring=(L,col)=>{if(!L)return;bx.strokeStyle=col;bx.lineWidth=q*.07;for(const i of L){bx.beginPath();bx.arc(X(i)+q/2,Y(i)+q/2,q*.44,0,TAU);bx.stroke()}};
+    ring(F.marks,'rgba(229,57,79,.95)');ring(F.gold,'rgba(255,205,60,.95)');
+    if(F.arrows)for(const a of F.arrows){const x1=X(a.f)+q/2,y1=Y(a.f)+q/2,x2=X(a.t)+q/2,y2=Y(a.t)+q/2;arrowN(x1,y1,x2,y2,q,a.c==='r'?'rgba(229,57,79,.85)':a.n===3?'rgba(150,220,110,.8)':'rgba(111,200,62,.85)');
+      if(a.n){const mx=x1+(x2-x1)*.45,my=y1+(y2-y1)*.45,rr=q*.19;bx.fillStyle='#111';bx.beginPath();bx.arc(mx,my,rr,0,TAU);bx.fill();bx.strokeStyle='#fff';bx.lineWidth=q*.03;bx.stroke();bx.fillStyle='#fff';bx.font=`900 ${Math.round(q*.24)}px system-ui,sans-serif`;bx.textAlign='center';bx.textBaseline='middle';bx.fillText(a.n,mx,my+q*.01)}}
   }
   if(!WHEEL)return;
   const t=(performance.now()-WHEEL.t0)/1000;if(t>2.4){WHEEL=null;return}
@@ -1680,7 +1705,6 @@ function cDraw(S,q,X,Y){
   bx.restore();
   if(t>1.3){bx.save();bx.globalAlpha=Math.min(1,(t-1.3)/.2,(2.4-t)/.4);bx.font=`900 ${Math.round(q*.6)}px system-ui,sans-serif`;bx.textAlign='center';bx.textBaseline='middle';bx.lineWidth=q*.08;bx.strokeStyle='#111';bx.strokeText('ADAPTED',cx,cy+R*1.45);bx.fillStyle=WHEEL.bot?'#ff6b7d':'#ffd86b';bx.fillText('ADAPTED',cx,cy+R*1.45);bx.restore()}
 }
-
 /* ---------- normal chess: review ---------- */
 const CL={
   brilliant:{n:'Brilliant',c:'#1fb5a0',s:'!!',t:'Brilliant! A real sacrifice, and it is also the best move.'},
@@ -1917,6 +1941,7 @@ function drawNormal(){
   if(live&&!rv&&nsel>=0)tint(nsel,'rgba(255,255,51,.5)');
   if(P&&inCheck(P)){const kk=kingSq(P.b,P.turn);if(kk>=0){const cx=X(kk)+q/2,cy=Y(kk)+q/2,g=bx.createRadialGradient(cx,cy,0,cx,cy,q*.62);g.addColorStop(0,'rgba(229,57,79,.95)');g.addColorStop(1,'rgba(229,57,79,0)');bx.fillStyle=g;bx.fillRect(X(kk),Y(kk),q,q)}}
   if(live&&!rv&&ndrag&&ndrag.moved){const v=sqAt({clientX:ndrag.x,clientY:ndrag.y});if(v>=0){const h=fl?63-v:v;if(ntg.some(m=>m.to===h))tint(h,'rgba(255,255,255,.25)')}}
+  if(live&&!rv)cUnder(q,X,Y);
   bx.font=`700 ${Math.round(q*.19)}px system-ui,sans-serif`;
   for(let f=0;f<8;f++){bx.fillStyle=(7+f)%2?LIGHT:DARK;bx.textAlign='right';bx.textBaseline='bottom';bx.fillText((fl?'hgfedcba':'abcdefgh')[f],f*q+q-q*.06,S-q*.03)}
   for(let r=0;r<8;r++){bx.fillStyle=r%2?LIGHT:DARK;bx.textAlign='left';bx.textBaseline='top';bx.fillText(fl?r+1:8-r,q*.06,r*q+q*.04)}
